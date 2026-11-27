@@ -33,6 +33,7 @@ export default function SimuladosAdminPage() {
   const [totalElementosQuestoes, setTotalElementosQuestoes] = useState(0);
   const [isFirstQuestoes, setIsFirstQuestoes] = useState(true);
   const [isLastQuestoes, setIsLastQuestoes] = useState(true);
+  const [irParaPaginaQuestoes, setIrParaPaginaQuestoes] = useState("");
 
   const [listaAssuntos, setListaAssuntos] = useState([]);
   const [listaBancas, setListaBancas] = useState([]);
@@ -197,8 +198,20 @@ export default function SimuladosAdminPage() {
 
   const handleMudarPaginaQuestoes = (novaPagina) => {
     if (novaPagina >= 0 && novaPagina < totalPaginasQuestoes) {
+      setIrParaPaginaQuestoes("");
       fetchQuestoesParaSelecao(novaPagina, filtrosQuestoesAtivos);
     }
+  };
+
+  const handleIrParaPaginaQuestoes = () => {
+    const numeroDigitado = parseInt(irParaPaginaQuestoes, 10);
+    if (Number.isNaN(numeroDigitado)) return;
+
+    const paginaClamped = Math.min(
+      Math.max(numeroDigitado, 1),
+      totalPaginasQuestoes
+    );
+    handleMudarPaginaQuestoes(paginaClamped - 1);
   };
 
   useEffect(() => {
@@ -210,6 +223,7 @@ export default function SimuladosAdminPage() {
   const handleAplicarFiltrosQuestoes = (e) => {
     e.preventDefault();
     setFiltrosQuestoesAtivos(filtrosQuestoes);
+    setIrParaPaginaQuestoes("");
     fetchQuestoesParaSelecao(0, filtrosQuestoes);
   };
 
@@ -222,6 +236,7 @@ export default function SimuladosAdminPage() {
     };
     setFiltrosQuestoes(filtrosLimpos);
     setFiltrosQuestoesAtivos(filtrosLimpos);
+    setIrParaPaginaQuestoes("");
     fetchQuestoesParaSelecao(0, filtrosLimpos);
   };
 
@@ -233,6 +248,7 @@ export default function SimuladosAdminPage() {
     setCursoId("");
     setAtivo(true);
     setQuestaoIdsSelecionadas([]);
+    setIrParaPaginaQuestoes("");
     setShowSimuladoModal(false);
     setMostrarFiltrosQuestoes(false);
   };
@@ -783,7 +799,7 @@ export default function SimuladosAdminPage() {
                   </div>
 
                   {totalPaginasQuestoes > 1 && (
-                    <div className="pt-2 border-t-2 border-black flex items-center justify-between gap-2">
+                    <div className="pt-2 border-t-2 border-black flex items-center justify-between flex-wrap gap-2">
                       <button
                         type="button"
                         onClick={() =>
@@ -798,9 +814,49 @@ export default function SimuladosAdminPage() {
                       >
                         ← Anterior
                       </button>
-                      <span className="text-xs font-black text-slate-800">
-                        Página {paginaQuestoes + 1} / {totalPaginasQuestoes}
-                      </span>
+
+                      <div className="flex items-center gap-2 flex-wrap justify-center">
+                        <span className="text-xs font-black text-slate-800">
+                          Página {paginaQuestoes + 1} / {totalPaginasQuestoes}
+                        </span>
+
+                        <div className="flex items-center gap-1">
+                          <label
+                            htmlFor="ir-pagina-questoes"
+                            className="text-[11px] font-black text-slate-700"
+                          >
+                            Ir:
+                          </label>
+                          <input
+                            id="ir-pagina-questoes"
+                            type="number"
+                            min={1}
+                            max={totalPaginasQuestoes}
+                            placeholder="#"
+                            value={irParaPaginaQuestoes}
+                            disabled={loadingQuestoes}
+                            onChange={(e) =>
+                              setIrParaPaginaQuestoes(e.target.value)
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                handleIrParaPaginaQuestoes();
+                              }
+                            }}
+                            className="w-14 border-2 border-black rounded-lg px-2 py-0.5 text-xs font-black bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#7B5CFA]"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleIrParaPaginaQuestoes}
+                            disabled={loadingQuestoes || !irParaPaginaQuestoes}
+                            className="bg-[#FFD700] text-black border-2 border-black rounded-lg px-2 py-0.5 text-xs font-black shadow-[1px_1px_0_black] disabled:opacity-50 cursor-pointer"
+                          >
+                            Ir
+                          </button>
+                        </div>
+                      </div>
+
                       <button
                         type="button"
                         onClick={() =>
