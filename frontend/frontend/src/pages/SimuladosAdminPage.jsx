@@ -15,22 +15,25 @@ export default function SimuladosAdminPage() {
 
   const [usuario, setUsuario] = useState(null);
 
-  // Estados de Carregamento e Submissão
   const [simulados, setSimulados] = useState([]);
   const [loadingSimulados, setLoadingSimulados] = useState(false);
   const [isSubmittingSimulado, setIsSubmittingSimulado] = useState(false);
 
-  // Paginação de Simulados
   const [currentPage, setCurrentPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
   const pageSize = 10;
 
-  // Lista de Questões disponíveis para compor o simulado
   const [questoesDisponiveis, setQuestoesDisponiveis] = useState([]);
   const [loadingQuestoes, setLoadingQuestoes] = useState(false);
 
-  // Estados para Filtros de Questões no Modal
+  const [paginaQuestoes, setPaginaQuestoes] = useState(0);
+  const tamanhoPaginaQuestoes = 20;
+  const [totalPaginasQuestoes, setTotalPaginasQuestoes] = useState(0);
+  const [totalElementosQuestoes, setTotalElementosQuestoes] = useState(0);
+  const [isFirstQuestoes, setIsFirstQuestoes] = useState(true);
+  const [isLastQuestoes, setIsLastQuestoes] = useState(true);
+
   const [listaAssuntos, setListaAssuntos] = useState([]);
   const [listaBancas, setListaBancas] = useState([]);
   const [listaCursos, setListaCursos] = useState([]);
@@ -43,7 +46,13 @@ export default function SimuladosAdminPage() {
     texto: "",
   });
 
-  // Modal de Criação / Edição Geral de Simulado
+  const [filtrosQuestoesAtivos, setFiltrosQuestoesAtivos] = useState({
+    assuntoId: "",
+    bancaId: "",
+    nivel: "",
+    texto: "",
+  });
+
   const [showSimuladoModal, setShowSimuladoModal] = useState(false);
   const [editingSimuladoId, setEditingSimuladoId] = useState(null);
   const [titulo, setTitulo] = useState("");
@@ -53,19 +62,16 @@ export default function SimuladosAdminPage() {
   const [ativo, setAtivo] = useState(true);
   const [questaoIdsSelecionadas, setQuestaoIdsSelecionadas] = useState([]);
 
-  // Modal de Edição Específica do Gabarito (para simulados com tentativas)
   const [showGabaritoModal, setShowGabaritoModal] = useState(false);
   const [simuladoGabarito, setSimuladoGabarito] = useState(null);
-  const [questoesGabarito, setQuestoesGabarito] = useState([]); // [{ id, enunciado, alternativas, alternativaCorretaId }]
+  const [questoesGabarito, setQuestoesGabarito] = useState([]);
   const [isSubmittingGabarito, setIsSubmittingGabarito] = useState(false);
 
-  // Estados do Modal de Ranking (Admin / Professor)
   const [showRankingModal, setShowRankingModal] = useState(false);
   const [rankingSimulado, setRankingSimulado] = useState(null);
   const [listaRanking, setListaRanking] = useState([]);
   const [loadingRanking, setLoadingRanking] = useState(false);
 
-  // Alerta Modal
   const [alertConfig, setAlertConfig] = useState({
     isOpen: false,
     type: "success",
@@ -77,7 +83,6 @@ export default function SimuladosAdminPage() {
     setAlertConfig({ isOpen: true, type, message, onConfirm });
   };
 
-  // Carregar dados do usuário e lista de simulados
   const fetchData = async (page = 0) => {
     if (!token) return;
     setLoadingSimulados(true);
@@ -96,7 +101,7 @@ export default function SimuladosAdminPage() {
       } else {
         setSimulados(dataSimuladosRes?.content || []);
         setTotalPages(dataSimuladosRes?.totalPages || 0);
-        setCurrentPage(dataSimuladosRes?.number || page);
+        setCurrentPage(dataSimuladosRes?.number ?? dataSimuladosRes?.page ?? page);
         setTotalElements(dataSimuladosRes?.totalElements || 0);
       }
     } catch (error) {
@@ -106,7 +111,6 @@ export default function SimuladosAdminPage() {
     }
   };
 
-  // Carregar listas auxiliares de Assuntos, Bancas e Cursos
   const fetchFiltrosAuxiliares = async () => {
     try {
       const [assuntosRes, bancasRes, cursosRes] = await Promise.all([
@@ -128,25 +132,62 @@ export default function SimuladosAdminPage() {
     }
   };
 
-  // Carregar questões para seleção na hora de montar o simulado
   const fetchQuestoesParaSelecao = async (
-    filtrosAplicados = filtrosQuestoes
+    paginaDesejada = 0,
+    filtrosAplicados = filtrosQuestoesAtivos
   ) => {
     try {
       setLoadingQuestoes(true);
 
+      const objetoFiltros =
+        filtrosAplicados !== null ? filtrosAplicados : filtrosQuestoesAtivos;
+
       const filtrosLimpos = Object.fromEntries(
-        Object.entries(filtrosAplicados || {}).filter(
+        Object.entries(objetoFiltros || {}).filter(
           ([_, v]) => v !== "" && v !== null && v !== undefined
         )
       );
 
-      const res = await questaoService.listar(token, 0, 100, {
-        ativa: true,
-        ...filtrosLimpos,
-      });
-      const lista = Array.isArray(res) ? res : res?.content || [];
-      setQuestoesDisponiveis(lista);
+      const res = await questaoService.listar(
+        token,
+        paginaDesejada,
+        tamanhoPaginaQuestoes,
+        {
+          ativa: true,
+          ...filtrosLimpos,
+        }
+      );
+
+      if (res && Array.isArray(res.content)) {
+        setQuestoesDisponiveis(res.content);
+        setPaginaQuestoes(
+          res.page !== undefined
+            ? res.page
+            : res.number !== undefined
+            ? res.number
+            : paginaDesejada
+        );
+        setTotalPaginasQuestoes(res.totalPages || 1);
+        setTotalElementosQuestoes(res.totalElements ?? res.content.length);
+        setIsFirstQuestoes(res.first ?? paginaDesejada === 0);
+        setIsLastQuestoes(
+          res.last ?? paginaDesejada >= (res.totalPages || 1) - 1
+        );
+      } else if (Array.isArray(res)) {
+        setQuestoesDisponiveis(res);
+        setPaginaQuestoes(0);
+        setTotalPaginasQuestoes(1);
+        setTotalElementosQuestoes(res.length);
+        setIsFirstQuestoes(true);
+        setIsLastQuestoes(true);
+      } else {
+        setQuestoesDisponiveis([]);
+        setPaginaQuestoes(0);
+        setTotalPaginasQuestoes(0);
+        setTotalElementosQuestoes(0);
+        setIsFirstQuestoes(true);
+        setIsLastQuestoes(true);
+      }
     } catch (error) {
       console.error("Erro ao carregar questões para simulado:", error);
     } finally {
@@ -154,16 +195,22 @@ export default function SimuladosAdminPage() {
     }
   };
 
+  const handleMudarPaginaQuestoes = (novaPagina) => {
+    if (novaPagina >= 0 && novaPagina < totalPaginasQuestoes) {
+      fetchQuestoesParaSelecao(novaPagina, filtrosQuestoesAtivos);
+    }
+  };
+
   useEffect(() => {
     fetchData(0);
     fetchFiltrosAuxiliares();
-    fetchQuestoesParaSelecao();
+    fetchQuestoesParaSelecao(0, filtrosQuestoesAtivos);
   }, [token]);
 
-  // Handlers para os Filtros de Questões
   const handleAplicarFiltrosQuestoes = (e) => {
     e.preventDefault();
-    fetchQuestoesParaSelecao(filtrosQuestoes);
+    setFiltrosQuestoesAtivos(filtrosQuestoes);
+    fetchQuestoesParaSelecao(0, filtrosQuestoes);
   };
 
   const handleLimparFiltrosQuestoes = () => {
@@ -174,10 +221,10 @@ export default function SimuladosAdminPage() {
       texto: "",
     };
     setFiltrosQuestoes(filtrosLimpos);
-    fetchQuestoesParaSelecao(filtrosLimpos);
+    setFiltrosQuestoesAtivos(filtrosLimpos);
+    fetchQuestoesParaSelecao(0, filtrosLimpos);
   };
 
-  // Resetar Formulário do Simulado
   const handleResetForm = () => {
     setEditingSimuladoId(null);
     setTitulo("");
@@ -192,10 +239,10 @@ export default function SimuladosAdminPage() {
 
   const handleOpenCreateModal = () => {
     handleResetForm();
+    fetchQuestoesParaSelecao(0, filtrosQuestoesAtivos);
     setShowSimuladoModal(true);
   };
 
-  // Salvar (Criar ou Atualizar) Simulado
   const handleSaveSimulado = async (e) => {
     e.preventDefault();
     if (isSubmittingSimulado) return;
@@ -262,7 +309,6 @@ export default function SimuladosAdminPage() {
     }
   };
 
-  // Abrir modal para edição geral de simulado
   const handleEditSimulado = async (simuladoResumo) => {
     try {
       const detalhe = await simuladoService.detalhar(simuladoResumo.id, token);
@@ -289,6 +335,7 @@ export default function SimuladosAdminPage() {
         questoesList.map((q) => q.questaoOrigemId || q.id || q)
       );
 
+      fetchQuestoesParaSelecao(0, filtrosQuestoesAtivos);
       setShowSimuladoModal(true);
     } catch (error) {
       console.error("Erro ao carregar detalhes para edição:", error);
@@ -296,19 +343,17 @@ export default function SimuladosAdminPage() {
     }
   };
 
-  // --- CORREÇÃO DE GABARITO (PATCH /api/simulados/{id}/gabarito) ---
   const handleAbrirModalGabarito = async (simuladoResumo) => {
     try {
       const detalhe = await simuladoService.detalhar(simuladoResumo.id, token);
-      
-      // Garante que o objeto salvo no estado possua explicitamente a propriedade id
+
       setSimuladoGabarito({
         ...detalhe,
-        id: detalhe.id || simuladoResumo.id
+        id: detalhe.id || simuladoResumo.id,
       });
 
       const questoesComGabarito = (detalhe.questoes || []).map((q) => ({
-        id: q.id, // ID da questão no simulado (simulado_questao_id)
+        id: q.id,
         enunciado: q.enunciado,
         alternativas: q.alternativas || [],
         alternativaCorretaId:
@@ -338,7 +383,6 @@ export default function SimuladosAdminPage() {
 
     setIsSubmittingGabarito(true);
     try {
-      // Dispara a correção individual alinhada com SimuladoDtos.CorrigirGabarito (questaoId, alternativaId)
       for (const q of questoesGabarito) {
         if (q.alternativaCorretaId) {
           await simuladoService.corrigirGabarito(
@@ -350,7 +394,9 @@ export default function SimuladosAdminPage() {
         }
       }
 
-      showAlert("Gabarito do simulado e notas das tentativas recalculados com sucesso!");
+      showAlert(
+        "Gabarito do simulado e notas das tentativas recalculados com sucesso!"
+      );
       setShowGabaritoModal(false);
       fetchData(currentPage);
     } catch (error) {
@@ -360,7 +406,6 @@ export default function SimuladosAdminPage() {
     }
   };
 
-  // Alternar Status Ativo / Inativo via Patch
   const handleToggleAtivo = async (id, statusAtual) => {
     try {
       await simuladoService.alterarAtivo(id, !statusAtual, token);
@@ -371,7 +416,6 @@ export default function SimuladosAdminPage() {
     }
   };
 
-  // Excluir Simulado
   const handleDeleteSimulado = (id) => {
     showAlert(
       "Deseja realmente excluir este simulado?",
@@ -401,7 +445,6 @@ export default function SimuladosAdminPage() {
     );
   };
 
-  // Ver Ranking Oficial do Simulado
   const handleVerRanking = async (simulado) => {
     try {
       setRankingSimulado(simulado);
@@ -429,7 +472,6 @@ export default function SimuladosAdminPage() {
     }
   };
 
-  // Controle de Seleção de Questões na lista do Modal
   const handleToggleQuestaoSelecao = (id) => {
     if (questaoIdsSelecionadas.includes(id)) {
       setQuestaoIdsSelecionadas(
@@ -449,7 +491,6 @@ export default function SimuladosAdminPage() {
       <Navbar usuario={usuario} links={links} />
 
       <main className="flex-1 p-4 sm:p-6 md:p-8 bg-gradient-to-br from-[#00D2DF] via-[#7B5CFA] to-[#FF42DE]">
-        {/* Cabeçalho */}
         <div className="bg-[#F4EFE6] border-2 border-black rounded-2xl p-5 sm:p-6 shadow-[6px_6px_0_black] mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-black uppercase">
@@ -467,7 +508,6 @@ export default function SimuladosAdminPage() {
           </button>
         </div>
 
-        {/* MODAL DE CRIAÇÃO / EDIÇÃO GERAL DE SIMULADO */}
         {showSimuladoModal && (
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <div className="bg-[#F4EFE6] border-2 border-black rounded-2xl p-6 max-w-3xl w-full shadow-[8px_8px_0_black] max-h-[90vh] overflow-y-auto">
@@ -516,7 +556,6 @@ export default function SimuladosAdminPage() {
                   </div>
                 </div>
 
-                {/* Campo de Seleção de Curso */}
                 <div>
                   <label className="block font-black text-xs uppercase mb-1">
                     Vincular ao Curso *
@@ -567,12 +606,19 @@ export default function SimuladosAdminPage() {
                   </label>
                 </div>
 
-                {/* Seleção de Questões com Filtros */}
                 <div className="border-2 border-black rounded-xl p-4 bg-white space-y-3">
                   <div className="flex justify-between items-center flex-wrap gap-2">
-                    <h4 className="font-black text-sm uppercase">
-                      Selecionar Questões ({questaoIdsSelecionadas.length}/100)
-                    </h4>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="font-black text-sm uppercase">
+                        Selecionar Questões ({questaoIdsSelecionadas.length}/100)
+                      </h4>
+                      {totalElementosQuestoes > 0 && (
+                        <span className="text-xs font-bold text-slate-500">
+                          • {totalElementosQuestoes} disponíveis (Pág.{" "}
+                          {paginaQuestoes + 1}/{totalPaginasQuestoes || 1})
+                        </span>
+                      )}
+                    </div>
                     <button
                       type="button"
                       onClick={() =>
@@ -587,7 +633,6 @@ export default function SimuladosAdminPage() {
                     </button>
                   </div>
 
-                  {/* Formulário de Filtro de Questões */}
                   {mostrarFiltrosQuestoes && (
                     <div className="p-3 bg-slate-100 border-2 border-black rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
                       <div>
@@ -736,6 +781,42 @@ export default function SimuladosAdminPage() {
                       })
                     )}
                   </div>
+
+                  {totalPaginasQuestoes > 1 && (
+                    <div className="pt-2 border-t-2 border-black flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleMudarPaginaQuestoes(paginaQuestoes - 1)
+                        }
+                        disabled={isFirstQuestoes || loadingQuestoes}
+                        className={`px-3 py-1 rounded-lg text-xs font-black border-2 border-black transition ${
+                          isFirstQuestoes || loadingQuestoes
+                            ? "bg-slate-200 text-slate-400 cursor-not-allowed"
+                            : "bg-[#00D2DF] text-black shadow-[2px_2px_0_black] cursor-pointer"
+                        }`}
+                      >
+                        ← Anterior
+                      </button>
+                      <span className="text-xs font-black text-slate-800">
+                        Página {paginaQuestoes + 1} / {totalPaginasQuestoes}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleMudarPaginaQuestoes(paginaQuestoes + 1)
+                        }
+                        disabled={isLastQuestoes || loadingQuestoes}
+                        className={`px-3 py-1 rounded-lg text-xs font-black border-2 border-black transition ${
+                          isLastQuestoes || loadingQuestoes
+                            ? "bg-slate-200 text-slate-400 cursor-not-allowed"
+                            : "bg-[#7B5CFA] text-white shadow-[2px_2px_0_black] cursor-pointer"
+                        }`}
+                      >
+                        Próxima →
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex gap-3 pt-2">
@@ -764,7 +845,6 @@ export default function SimuladosAdminPage() {
           </div>
         )}
 
-        {/* MODAL DE EDICÃO DE GABARITO (PATCH) */}
         {showGabaritoModal && simuladoGabarito && (
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <div className="bg-[#F4EFE6] border-2 border-black rounded-2xl p-6 max-w-3xl w-full shadow-[8px_8px_0_black] max-h-[90vh] overflow-y-auto">
@@ -853,7 +933,6 @@ export default function SimuladosAdminPage() {
           </div>
         )}
 
-        {/* MODAL DE RANKING DO SIMULADO */}
         {showRankingModal && rankingSimulado && (
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <div className="bg-[#F4EFE6] border-2 border-black rounded-2xl p-6 max-w-2xl w-full shadow-[8px_8px_0_black]">
@@ -905,7 +984,6 @@ export default function SimuladosAdminPage() {
                           </div>
                         </div>
 
-                        {/* Percentagem com tratamento robusto e destaque */}
                         <div className="text-right shrink-0">
                           <span className="inline-block bg-[#00D2DF] text-black border-2 border-black px-3 py-1.5 rounded-xl font-black text-sm shadow-[2px_2px_0_black]">
                             {(() => {
@@ -942,7 +1020,6 @@ export default function SimuladosAdminPage() {
           </div>
         )}
 
-        {/* LISTAGEM DE SIMULADOS */}
         <Card className="bg-[#F4EFE6] border-2 border-black rounded-2xl shadow-[6px_6px_0_black] p-6">
           <div className="flex justify-between items-center mb-5 flex-wrap gap-4">
             <h2 className="font-black uppercase text-xl">
