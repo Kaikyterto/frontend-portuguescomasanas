@@ -832,7 +832,7 @@ export default function SimuladosAdminPage() {
                             type="number"
                             min={1}
                             max={totalPaginasQuestoes}
-                            placeholder="#"
+                            placeholder=""
                             value={irParaPaginaQuestoes}
                             disabled={loadingQuestoes}
                             onChange={(e) =>
