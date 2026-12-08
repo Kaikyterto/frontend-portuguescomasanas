@@ -133,13 +133,21 @@ export default function Login() {
               </button>
             </form>
 
-            <div className="mt-6 flex flex-col gap-3 text-center text-sm sm:flex-row sm:justify-between">
+            <div className="mt-6 flex flex-col gap-3 text-center text-sm sm:flex-row sm:items-center sm:justify-between">
               <button
                 type="button"
                 onClick={() => navigate("/redefinir-senha")}
                 className="font-medium hover:underline text-left text-gray-700 hover:text-black"
               >
                 Esqueci minha senha
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigate("/confirmar-email")}
+                className="font-medium hover:underline text-gray-700 hover:text-black"
+              >
+                Confirmar e-mail
               </button>
 
               <button

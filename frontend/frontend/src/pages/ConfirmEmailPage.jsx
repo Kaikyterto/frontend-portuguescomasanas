@@ -25,11 +25,7 @@ export default function ConfirmEmailPage() {
     const hashParams = new URLSearchParams(hashString);
     const token = hashParams.get("token");
 
-    if (!token) {
-      setStatus("error");
-      setMessage("Token de confirmação não encontrado na URL.");
-      return;
-    }
+
 
     if (hasRequested.current) return;
     hasRequested.current = true;
