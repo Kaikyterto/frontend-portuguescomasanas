@@ -171,7 +171,7 @@ export default function ConfirmEmailPage() {
                     disabled={resendStatus === "sending"}
                     className="w-full rounded-full border-[3px] border-black bg-[#FFD95A] py-3 text-base sm:text-lg font-extrabold text-black transition hover:scale-[1.02] active:scale-95 shadow-[4px_4px_0px_#000] active:shadow-none disabled:opacity-60 disabled:pointer-events-none"
                   >
-                    {resendStatus === "sending" ? "REENVIANDO..." : "ENVIAR E-MAIL DE CONFIRMAÇÃO"}
+                    {resendStatus === "sending" ? "REENVIANDO..." : "REENVIAR E-MAIL DE CONFIRMAÇÃO"}
                   </button>
                 </form>
 
