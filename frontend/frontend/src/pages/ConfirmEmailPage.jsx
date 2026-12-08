@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import Logo from "../assets/logo-sem-fundo.png";
-import { confirmarEmail } from "../service/confirmEmail"; 
+import { confirmarEmail, reenviarConfirmacaoEmail } from "../service/confirmEmail";
 
 export default function ConfirmEmailPage() {
   const navigate = useNavigate();
@@ -10,6 +10,11 @@ export default function ConfirmEmailPage() {
 
   const [status, setStatus] = useState("loading"); // 'loading' | 'success' | 'error'
   const [message, setMessage] = useState("");
+
+  // Estados para reenvio de e-mail de confirmação
+  const [email, setEmail] = useState("");
+  const [resendStatus, setResendStatus] = useState("idle"); // 'idle' | 'sending' | 'sent' | 'error'
+  const [resendMessage, setResendMessage] = useState("");
 
   useEffect(() => {
     // Extrai o hash da URL (ex: "#token=XB6fxvnL_...") removendo o '#' inicial
@@ -47,6 +52,30 @@ export default function ConfirmEmailPage() {
     validarConta();
   }, [location.hash, navigate]);
 
+  const handleResendEmail = async (e) => {
+    e.preventDefault();
+    const trimmedEmail = email.trim();
+
+    if (!trimmedEmail) {
+      setResendStatus("error");
+      setResendMessage("Digite seu endereço de e-mail para reenviar a confirmação.");
+      return;
+    }
+
+    setResendStatus("sending");
+    setResendMessage("");
+
+    try {
+      await reenviarConfirmacaoEmail(trimmedEmail);
+      setResendStatus("sent");
+      setResendMessage("Novo e-mail de confirmação enviado! Verifique sua caixa de entrada e spam.");
+      setEmail("");
+    } catch (error) {
+      setResendStatus("error");
+      setResendMessage(error.message || "Não foi possível reenviar o e-mail de confirmação.");
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#1B63D6] via-[#2E8AF5] to-[#57C2FF] flex items-center justify-center p-4 sm:p-6 lg:p-8">
       <div className="w-full max-w-7xl overflow-hidden rounded-3xl border-[3px] border-black bg-[#FDF9F1] shadow-[8px_8px_0px_#000] grid grid-cols-1 lg:grid-cols-[420px_1fr]">
@@ -70,7 +99,7 @@ export default function ConfirmEmailPage() {
         {/* Coluna Direita (Card de Status) */}
         <div className="flex items-center justify-center bg-gradient-to-br from-[#1B63D6] to-[#57C2FF] p-6 sm:p-10 lg:p-16">
           <div className="w-full max-w-md rounded-3xl border-[3px] border-black bg-[#FDF9F1] p-6 sm:p-8 lg:p-10 shadow-[6px_6px_0px_#000] text-center">
-            
+
             {/* ESTADO: CARREGANDO */}
             {status === "loading" && (
               <div className="py-6 space-y-6">
@@ -116,8 +145,41 @@ export default function ConfirmEmailPage() {
                 </div>
 
                 <p className="text-sm text-gray-600">
-                  Verifique se o link foi copiado corretamente ou solicite um novo e-mail de ativação.
+                  Verifique se o link foi copiado corretamente ou solicite um novo e-mail de ativação abaixo.
                 </p>
+
+                <form onSubmit={handleResendEmail} className="space-y-3 text-left">
+                  <label htmlFor="resend-email" className="block text-sm font-bold text-black">
+                    Seu e-mail cadastrado
+                  </label>
+                  <input
+                    id="resend-email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="seuemail@exemplo.com"
+                    disabled={resendStatus === "sending"}
+                    className="w-full rounded-2xl border-[3px] border-black bg-white px-4 py-3 text-base font-medium text-black placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-black disabled:opacity-60"
+                  />
+
+                  <button
+                    type="submit"
+                    disabled={resendStatus === "sending"}
+                    className="w-full rounded-full border-[3px] border-black bg-[#FFD95A] py-3 text-base sm:text-lg font-extrabold text-black transition hover:scale-[1.02] active:scale-95 shadow-[4px_4px_0px_#000] active:shadow-none disabled:opacity-60 disabled:pointer-events-none"
+                  >
+                    {resendStatus === "sending" ? "REENVIANDO..." : "REENVIAR E-MAIL DE CONFIRMAÇÃO"}
+                  </button>
+                </form>
+
+                {resendMessage && (
+                  <div
+                    className={`rounded-2xl border-[3px] border-black p-3 text-sm font-bold text-black shadow-[4px_4px_0px_#000] ${
+                      resendStatus === "sent" ? "bg-[#4EFA94]" : "bg-[#FF6B6B]"
+                    }`}
+                  >
+                    {resendMessage}
+                  </div>
+                )}
 
                 <Link
                   to="/login"
