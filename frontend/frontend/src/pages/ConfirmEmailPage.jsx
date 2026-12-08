@@ -8,7 +8,7 @@ export default function ConfirmEmailPage() {
   const location = useLocation();
   const hasRequested = useRef(false); // Evita dupla chamada no React StrictMode
 
-  const [status, setStatus] = useState("loading"); // 'loading' | 'success' | 'error'
+  const [status, setStatus] = useState("loading"); // 'loading' | 'success' | 'error' | 'resend'
   const [message, setMessage] = useState("");
 
   // Estados para reenvio de e-mail de confirmação
@@ -25,7 +25,11 @@ export default function ConfirmEmailPage() {
     const hashParams = new URLSearchParams(hashString);
     const token = hashParams.get("token");
 
-
+    // Se não houver token na URL, exibe direto a opção de reenviar e-mail sem mensagem de erro
+    if (!token || !token.trim()) {
+      setStatus("resend");
+      return;
+    }
 
     if (hasRequested.current) return;
     hasRequested.current = true;
@@ -88,7 +92,7 @@ export default function ConfirmEmailPage() {
           </h1>
 
           <p className="mt-5 max-w-sm text-center text-gray-600 leading-7">
-            Estamos validando seu endereço de e-mail para liberar seu acesso completo à plataforma.
+            Valide seu endereço de e-mail ou solicite um novo link de confirmação para liberar seu acesso.
           </p>
         </div>
 
@@ -129,19 +133,23 @@ export default function ConfirmEmailPage() {
               </div>
             )}
 
-            {/* ESTADO: ERRO */}
-            {status === "error" && (
+            {/* ESTADO: SEM TOKEN (REENVIO DIRETO) OU ERRO NA VALIDAÇÃO */}
+            {(status === "resend" || status === "error") && (
               <div className="space-y-6">
                 <h2 className="text-3xl sm:text-4xl font-black">
-                  Ops! Algo deu errado
+                  {status === "error" ? "Ops! Algo deu errado" : "Confirmar e-mail"}
                 </h2>
 
-                <div className="rounded-2xl border-[3px] border-black bg-[#FF6B6B] p-4 font-bold text-black shadow-[4px_4px_0px_#000]">
-                  {message}
-                </div>
+                {status === "error" && (
+                  <div className="rounded-2xl border-[3px] border-black bg-[#FF6B6B] p-4 font-bold text-black shadow-[4px_4px_0px_#000]">
+                    {message}
+                  </div>
+                )}
 
                 <p className="text-sm text-gray-600">
-                  Verifique se o link foi copiado corretamente ou solicite um novo e-mail de ativação abaixo.
+                  {status === "error"
+                    ? "Verifique se o link foi copiado corretamente ou solicite um novo e-mail de ativação abaixo."
+                    : "Informe seu e-mail cadastrado abaixo para receber um novo link de confirmação."}
                 </p>
 
                 <form onSubmit={handleResendEmail} className="space-y-3 text-left">
@@ -163,7 +171,7 @@ export default function ConfirmEmailPage() {
                     disabled={resendStatus === "sending"}
                     className="w-full rounded-full border-[3px] border-black bg-[#FFD95A] py-3 text-base sm:text-lg font-extrabold text-black transition hover:scale-[1.02] active:scale-95 shadow-[4px_4px_0px_#000] active:shadow-none disabled:opacity-60 disabled:pointer-events-none"
                   >
-                    {resendStatus === "sending" ? "REENVIANDO..." : "REENVIAR E-MAIL DE CONFIRMAÇÃO"}
+                    {resendStatus === "sending" ? "REENVIANDO..." : "ENVIAR E-MAIL DE CONFIRMAÇÃO"}
                   </button>
                 </form>
 
