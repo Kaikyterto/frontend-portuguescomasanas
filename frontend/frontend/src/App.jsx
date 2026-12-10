@@ -13,27 +13,31 @@ import SimuladosPage from "./pages/SimuladosPage";
 import PaymentPage from "./pages/PaymentPage";
 import ForgotPassword from "./pages/ForgotPasswordPage";
 import ConfirmEmailPage from "./pages/ConfirmEmailPage";
+import { PwaInstallPrompt } from "./components/PwaInstallPrompt";
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<LoginPage />} />
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/redefinir-senha" element={<ForgotPassword />} />
-      <Route path="/confirmar-email" element={<ConfirmEmailPage />} />
-      <Route path="/register" element={<RegisterPage />} />
-      <Route path="/admin" element={<AdminPage />} />
-      <Route path="/conteudos" element={<ConteudosPage />} />
-      <Route path="/user" element={<UserPage />} />
-      <Route path="/terms" element={<TermsPage />} />
-      <Route path="/alunos" element={<StudentsPage />} />
-      <Route path="/simuladosAdmin" element={<SimuladosAdminPage />} />
-      <Route path="/simulados" element={<SimuladosPage />} />
-      <Route path="/payment/:id" element={<PaymentPage />} />
+    <>
+      <Routes>
+        <Route path="/" element={<LoginPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/redefinir-senha" element={<ForgotPassword />} />
+        <Route path="/confirmar-email" element={<ConfirmEmailPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/admin" element={<AdminPage />} />
+        <Route path="/conteudos" element={<ConteudosPage />} />
+        <Route path="/user" element={<UserPage />} />
+        <Route path="/terms" element={<TermsPage />} />
+        <Route path="/alunos" element={<StudentsPage />} />
+        <Route path="/simuladosAdmin" element={<SimuladosAdminPage />} />
+        <Route path="/simulados" element={<SimuladosPage />} />
+        <Route path="/payment/:id" element={<PaymentPage />} />
 
-      <Route path="/curso/:id" element={<CursePage />} />
+        <Route path="/curso/:id" element={<CursePage />} />
 
-      <Route path="*" element={<LoginPage />} />
-    </Routes>
+        <Route path="*" element={<LoginPage />} />
+      </Routes>
+      <PwaInstallPrompt />
+    </>
   );
 }
