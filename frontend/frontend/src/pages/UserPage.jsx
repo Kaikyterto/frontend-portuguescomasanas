@@ -629,7 +629,10 @@ export default function UserPage() {
                       questaoSelecionada.alternativas.length > 0 ? (
                         questaoSelecionada.alternativas.map((alt, index) => {
                           const altId = getAltIdentifier(alt, index);
-                          const isCorreta = Boolean(alt.correta);
+                          const isCorreta =
+                            alt?.correta === true ||
+                            alt?.correta === "true" ||
+                            alt?.correta === 1;
                           const letra =
                             alt.letra || String.fromCharCode(65 + index);
                           const textoAlt = alt.texto || alt.descricao || "";
@@ -637,29 +640,37 @@ export default function UserPage() {
                           const isSelecionada =
                             String(alternativaSelecionada) === String(altId);
 
-                          let corFundo =
-                            "bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/80";
+                          let estiloAlternativa =
+                            "border-2 border-black dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/80 active:scale-[0.99]";
+
                           if (respostaEnviada) {
                             if (isCorreta) {
-                              corFundo =
-                                "bg-emerald-100 dark:bg-emerald-950 border-emerald-600 text-emerald-900 dark:text-emerald-200";
-                            } else if (isSelecionada && !isCorreta) {
-                              corFundo =
-                                "bg-red-100 dark:bg-red-950 border-red-600 text-red-900 dark:text-red-200";
+                              estiloAlternativa =
+                                "border-2 border-emerald-600 dark:border-emerald-500 bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-200";
+                            } else if (isSelecionada) {
+                              estiloAlternativa =
+                                "border-2 border-red-600 dark:border-red-500 bg-red-100 dark:bg-red-950 text-red-900 dark:text-red-200";
+                            } else {
+                              estiloAlternativa =
+                                "border-2 border-black dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 opacity-75";
                             }
                           } else if (isSelecionada) {
-                            corFundo =
-                              "bg-cyan-50 dark:bg-cyan-950/60 border-cyan-500 text-slate-900 dark:text-slate-100";
+                            estiloAlternativa =
+                              "border-2 border-cyan-500 dark:border-cyan-400 bg-cyan-50 dark:bg-cyan-950/60 text-slate-900 dark:text-slate-100 active:scale-[0.99]";
                           }
 
                           return (
                             <label
-                              key={altId}
-                              className={`flex items-start gap-3 p-3 rounded-xl border-2 border-black dark:border-slate-700 cursor-pointer transition select-none touch-manipulation active:scale-[0.99] ${corFundo}`}
+                              key={`${questaoSelecionada.id}-${altId}`}
+                              className={`flex items-start gap-3 p-3 rounded-xl transition select-none touch-manipulation ${
+                                respostaEnviada
+                                  ? "cursor-default"
+                                  : "cursor-pointer"
+                              } ${estiloAlternativa}`}
                             >
                               <input
                                 type="radio"
-                                name="alternativa"
+                                name={`alternativa-${questaoSelecionada.id}`}
                                 checked={isSelecionada}
                                 onChange={() => {
                                   if (respostaEnviada || enviandoResposta)
@@ -669,7 +680,7 @@ export default function UserPage() {
                                 disabled={respostaEnviada || enviandoResposta}
                                 className="mt-1 shrink-0 accent-[#7B5CFA] cursor-pointer"
                               />
-                              <div className="font-bold text-xs md:text-sm text-slate-800 dark:text-slate-200 break-words flex-1 pointer-events-none">
+                              <div className="font-bold text-xs md:text-sm text-inherit break-words flex-1 pointer-events-none">
                                 <span className="font-black mr-2">
                                   ({letra})
                                 </span>
