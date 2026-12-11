@@ -630,9 +630,9 @@ export default function UserPage() {
                         questaoSelecionada.alternativas.map((alt, index) => {
                           const altId = getAltIdentifier(alt, index);
                           const isCorreta =
-                            alt.correta === true ||
-                            alt.correta === "true" ||
-                            alt.correta === 1;
+                            alt?.correta === true ||
+                            alt?.correta === "true" ||
+                            alt?.correta === 1;
                           const letra =
                             alt.letra || String.fromCharCode(65 + index);
                           const textoAlt = alt.texto || alt.descricao || "";
@@ -641,28 +641,28 @@ export default function UserPage() {
                             String(alternativaSelecionada) === String(altId);
 
                           let estiloAlternativa =
-                            "border-black dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/80 active:scale-[0.99]";
+                            "border-2 border-black dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/80 active:scale-[0.99]";
 
                           if (respostaEnviada) {
                             if (isCorreta) {
                               estiloAlternativa =
-                                "border-emerald-600 dark:border-emerald-500 bg-emerald-100 dark:bg-emerald-950 text-emerald-950 dark:text-emerald-100";
+                                "border-2 border-emerald-600 dark:border-emerald-500 bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-200";
                             } else if (isSelecionada) {
                               estiloAlternativa =
-                                "border-red-600 dark:border-red-500 bg-red-100 dark:bg-red-950 text-red-950 dark:text-red-100";
+                                "border-2 border-red-600 dark:border-red-500 bg-red-100 dark:bg-red-950 text-red-900 dark:text-red-200";
                             } else {
                               estiloAlternativa =
-                                "border-black dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 opacity-75";
+                                "border-2 border-black dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 opacity-75";
                             }
                           } else if (isSelecionada) {
                             estiloAlternativa =
-                              "border-cyan-500 dark:border-cyan-400 bg-cyan-50 dark:bg-cyan-950/60 text-slate-900 dark:text-slate-100 active:scale-[0.99]";
+                              "border-2 border-cyan-500 dark:border-cyan-400 bg-cyan-50 dark:bg-cyan-950/60 text-slate-900 dark:text-slate-100 active:scale-[0.99]";
                           }
 
                           return (
                             <label
                               key={`${questaoSelecionada.id}-${altId}`}
-                              className={`flex items-start gap-3 p-3 rounded-xl border-2 transition select-none touch-manipulation ${
+                              className={`flex items-start gap-3 p-3 rounded-xl transition select-none touch-manipulation ${
                                 respostaEnviada
                                   ? "cursor-default"
                                   : "cursor-pointer"
@@ -763,171 +763,212 @@ export default function UserPage() {
                             </>
                           );
                         })()}
-
                         <div
                           ref={fimRespostaRef}
-                          className="flex flex-col sm:flex-row gap-2 pt-1"
+                          className="flex flex-col sm:flex-row gap-3 pt-2"
                         >
-                          <button
-                            type="button"
-                            onClick={handleProximaQuestao}
-                            className="flex-1 bg-[#00D2DF] dark:bg-cyan-600 text-black dark:text-white border-2 border-black dark:border-slate-700 rounded-xl py-3 font-black text-xs md:text-sm shadow-[3px_3px_0_black] dark:shadow-none hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none transition cursor-pointer touch-manipulation uppercase"
-                          >
-                            Próxima Questão ➡️
-                          </button>
                           <button
                             type="button"
                             onClick={() => {
                               setQuestaoSelecionada(null);
+                              setIndiceQuestaoAtual(0);
                               setAlternativaSelecionada("");
                               setRespostaEnviada(false);
                               setEnviandoResposta(false);
                               setResultadoUltimaResposta(null);
                             }}
-                            className="sm:w-auto px-4 bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border-2 border-black dark:border-slate-700 rounded-xl py-3 font-black text-xs md:text-sm hover:bg-slate-300 dark:hover:bg-slate-700 transition cursor-pointer touch-manipulation uppercase"
+                            className="flex-1 bg-slate-200 dark:bg-slate-800 text-black dark:text-white border-2 border-black dark:border-slate-700 rounded-xl py-3 font-black shadow-[3px_3px_0_black] dark:shadow-none hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none active:translate-x-1 active:translate-y-1 transition cursor-pointer touch-manipulation text-xs"
                           >
-                            Voltar à Lista
+                            VOLTAR À LISTA
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handleProximaQuestao}
+                            className="flex-1 bg-[#00D2DF] dark:bg-cyan-600 text-black dark:text-white border-2 border-black dark:border-slate-700 rounded-xl py-3 font-black shadow-[3px_3px_0_black] dark:shadow-none hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none active:translate-x-1 active:translate-y-1 transition cursor-pointer touch-manipulation text-xs"
+                          >
+                            {indiceQuestaoAtual + 1 < questoes.length
+                              ? "PRÓXIMA QUESTÃO ➔"
+                              : "CONCLUIR "}
                           </button>
                         </div>
                       </div>
                     )}
                   </form>
                 ) : exibirBanco ? (
-                  <>
-                    {erroQuestoes ? (
-                      <div className="bg-red-100 dark:bg-red-950 border-2 border-red-600 text-red-900 dark:text-red-200 p-4 rounded-xl font-bold text-sm text-center">
-                        {erroQuestoes}
-                      </div>
-                    ) : questoes.length === 0 ? (
-                      <div className="text-center font-bold text-slate-600 dark:text-slate-400 py-8">
-                        Nenhuma questão encontrada com os filtros atuais.
-                      </div>
-                    ) : (
-                      questoes.map((q, idx) => (
-                        <div
-                          key={q.id || idx}
-                          onClick={() => {
-                            setIndiceQuestaoAtual(idx);
-                            setQuestaoSelecionada(q);
-                            setAlternativaSelecionada("");
-                            setRespostaEnviada(false);
-                            setEnviandoResposta(false);
-                            setResultadoUltimaResposta(null);
-                            setTempoInicio(Date.now());
-                          }}
-                          className="bg-white dark:bg-slate-800 p-4 rounded-xl border-2 border-black dark:border-slate-700 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] dark:shadow-none hover:bg-slate-50 dark:hover:bg-slate-700/70 transition cursor-pointer touch-manipulation"
-                        >
-                          <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
-                            <span className="text-xs font-black uppercase bg-[#7B5CFA] text-white px-2 py-0.5 rounded border border-black dark:border-slate-600">
-                              Questão #{q.id}
-                            </span>
-                            {q.nivel && (
-                              <span className="text-xs font-bold uppercase bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 px-2 py-0.5 rounded border border-black dark:border-slate-600">
-                                {q.nivel}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs md:text-sm font-bold text-slate-800 dark:text-slate-200 line-clamp-3 markdown-content">
-                            <ReactMarkdown>{q.enunciado}</ReactMarkdown>
-                          </div>
+                  questoes.length > 0 ? (
+                    questoes.map((q, index) => (
+                      <div
+                        key={q.id || index}
+                        onClick={() => {
+                          setQuestaoSelecionada(q);
+                          setIndiceQuestaoAtual(index);
+                          setAlternativaSelecionada("");
+                          setRespostaEnviada(false);
+                          setEnviandoResposta(false);
+                          setResultadoUltimaResposta(null);
+                          setTempoInicio(Date.now());
+                        }}
+                        className="bg-white dark:bg-slate-800 p-3 md:p-4 rounded-xl border-2 border-black dark:border-slate-700 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] dark:shadow-none flex flex-col gap-2 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700/80 touch-manipulation active:scale-[0.99] transition"
+                      >
+                        <div className="flex justify-between items-center gap-2">
+                          <span className="text-[10px] md:text-xs font-black uppercase text-[#7B5CFA] dark:text-cyan-400 truncate">
+                            {q.tema || "Questão de Português"}
+                          </span>
+                          <span className="bg-[#FFD700] dark:bg-amber-500 text-black text-[10px] font-black px-2 py-0.5 rounded border border-black dark:border-slate-700 shrink-0">
+                            Resolver →
+                          </span>
                         </div>
-                      ))
-                    )}
+                        <div className="font-bold text-slate-800 dark:text-slate-100 text-xs md:text-sm line-clamp-2">
+                          <ReactMarkdown components={{ p: "span" }}>
+                            {q.enunciado || "Sem enunciado."}
+                          </ReactMarkdown>
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-center font-bold text-slate-600 dark:text-slate-400 py-10">
+                      Nenhuma questão encontrada no banco com esses filtros.
+                    </div>
+                  )
+                ) : (
+                  <>
+                    {cursos.length > 0 ? (
+                      cursos.map((curso) => {
+                        const temAcesso = curso.temAcesso === true;
 
-                    {/* CONTROLES DE PAGINAÇÃO */}
-                    {totalPages > 1 && (
-                      <div className="flex items-center justify-between gap-2 pt-2">
-                        <button
-                          type="button"
-                          disabled={isFirst}
-                          onClick={() => handleMudarPagina(paginaAtual - 1)}
-                          className="bg-white dark:bg-slate-800 disabled:opacity-50 text-slate-900 dark:text-slate-100 border-2 border-black dark:border-slate-700 rounded-lg px-3 py-1.5 font-black text-xs cursor-pointer disabled:cursor-not-allowed touch-manipulation"
-                        >
-                          ⬅️ Anterior
-                        </button>
-                        <span className="text-xs font-black text-slate-800 dark:text-slate-200">
-                          Página {paginaAtual + 1} de {totalPages}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={isLast}
-                          onClick={() => handleMudarPagina(paginaAtual + 1)}
-                          className="bg-white dark:bg-slate-800 disabled:opacity-50 text-slate-900 dark:text-slate-100 border-2 border-black dark:border-slate-700 rounded-lg px-3 py-1.5 font-black text-xs cursor-pointer disabled:cursor-not-allowed touch-manipulation"
-                        >
-                          Próxima ➡️
-                        </button>
+                        const precoFormatado = curso.preco
+                          ? `R$ ${Number(curso.preco)
+                              .toFixed(2)
+                              .replace(".", ",")}`
+                          : curso.valor
+                          ? `R$ ${Number(curso.valor)
+                              .toFixed(2)
+                              .replace(".", ",")}`
+                          : "R$ 97,00";
+
+                        const precoNumVal = Number(
+                          curso.preco || curso.valor || 97.0
+                        );
+
+                        const cursoFormatado = {
+                          id: curso.id,
+                          title:
+                            curso.titulo || curso.nome || "Curso sem título",
+                          description:
+                            curso.descricao || "Sem descrição disponível.",
+                          progress: temAcesso
+                            ? curso.progresso !== undefined
+                              ? curso.progresso
+                              : curso.progressoGeral || 0
+                            : 0,
+                          comprado: temAcesso,
+                          preco: precoFormatado,
+                          precoNum: precoNumVal,
+                          checkoutUrl:
+                            curso.checkoutUrl || curso.linkPagamento || null,
+                        };
+
+                        return (
+                          <div
+                            key={curso.id}
+                            className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/50 dark:bg-slate-800/50 transition mb-2"
+                          >
+                            <div className="flex-1 relative">
+                              {!temAcesso && (
+                                <div className="absolute top-2 right-2 z-10 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm text-slate-900 dark:text-slate-100 text-[10px] font-black px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 shadow-sm flex items-center gap-1">
+                                  <span>🔒</span>
+                                  <span>{precoFormatado}</span>
+                                </div>
+                              )}
+                              <ModuleProgress
+                                currentModule={cursoFormatado}
+                                onAdquirir={() =>
+                                  handleAdquirirCurso(cursoFormatado)
+                                }
+                              />
+                            </div>
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="text-center font-bold text-slate-600 dark:text-slate-400 py-10 text-xs">
+                        Nenhum curso cadastrado no momento.
                       </div>
                     )}
                   </>
-                ) : (
-                  <div className="flex flex-col gap-3">
-                    {cursos.length === 0 ? (
-                      <div className="text-center font-bold text-slate-600 dark:text-slate-400 py-8">
-                        Nenhum curso disponível no momento.
-                      </div>
-                    ) : (
-                      cursos.map((curso) => (
-                        <div
-                          key={curso.id}
-                          className="bg-white dark:bg-slate-800 p-4 rounded-xl border-2 border-black dark:border-slate-700 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] dark:shadow-none flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                        >
-                          <div>
-                            <h3 className="font-black text-base text-slate-900 dark:text-slate-100">
-                              {curso.titulo || curso.nome}
-                            </h3>
-                            {curso.descricao && (
-                              <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-1">
-                                {curso.descricao}
-                              </p>
-                            )}
-                          </div>
-                          {curso.temAcesso ? (
-                            <span className="bg-emerald-300 dark:bg-emerald-900 text-emerald-950 dark:text-emerald-100 text-xs font-black px-3 py-2 rounded-lg border-2 border-black dark:border-slate-700 text-center shrink-0">
-                              ✅ Matriculado
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleAdquirirCurso(curso)}
-                              className="bg-[#FFD700] dark:bg-amber-500 text-black text-xs font-black px-4 py-2 rounded-lg border-2 border-black dark:border-slate-700 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] dark:shadow-none hover:bg-yellow-400 transition cursor-pointer shrink-0 touch-manipulation"
-                            >
-                              Adquirir Curso
-                            </button>
-                          )}
-                        </div>
-                      ))
-                    )}
-                  </div>
                 )}
               </div>
-            </div>
 
-            {!exibirBanco && (
-              <div className="p-3 md:p-4 border-t-2 border-black dark:border-slate-800 bg-white dark:bg-slate-900">
-                <button
-                  type="button"
-                  onClick={() => handleCarregarBancoQuestoes(0)}
-                  className="w-full bg-[#00D2DF] dark:bg-cyan-600 text-black dark:text-white border-2 border-black dark:border-slate-700 rounded-xl py-3 font-black text-xs md:text-sm shadow-[3px_3px_0_black] dark:shadow-none hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none transition cursor-pointer touch-manipulation uppercase"
-                >
-                  Abrir Banco de Questões
-                </button>
-              </div>
-            )}
+              {/* Rodapé de Paginação do Banco de Questões */}
+              {exibirBanco && !questaoSelecionada && totalPages > 1 && (
+                <div className="pt-3 border-t-2 border-black dark:border-slate-800 flex items-center justify-between bg-white dark:bg-slate-900 px-3 py-2 rounded-xl mt-2">
+                  <button
+                    onClick={() => handleMudarPagina(paginaAtual - 1)}
+                    disabled={isFirst || carregandoQuestoes}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-black border-2 border-black dark:border-slate-700 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] dark:shadow-none touch-manipulation transition ${
+                      isFirst || carregandoQuestoes
+                        ? "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed shadow-none"
+                        : "bg-[#00D2DF] dark:bg-cyan-600 text-black dark:text-white hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none active:translate-x-1 active:translate-y-1 cursor-pointer"
+                    }`}
+                  >
+                    ← Anterior
+                  </button>
+                  <span className="text-xs font-black text-slate-800 dark:text-slate-200">
+                    Página {paginaAtual + 1}/{totalPages}
+                  </span>
+
+                  <button
+                    onClick={() => handleMudarPagina(paginaAtual + 1)}
+                    disabled={isLast || carregandoQuestoes}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-black border-2 border-black dark:border-slate-700 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] dark:shadow-none touch-manipulation transition ${
+                      isLast || carregandoQuestoes
+                        ? "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed shadow-none"
+                        : "bg-[#7B5CFA] dark:bg-violet-600 text-white hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none active:translate-x-1 active:translate-y-1 cursor-pointer"
+                    }`}
+                  >
+                    Próxima →
+                  </button>
+                </div>
+              )}
+            </div>
           </Card>
         </div>
 
         {/* CONTAINER 3 */}
-        <div className="w-full lg:w-80 shrink-0 flex flex-col gap-4 order-3 lg:order-1">
-          <SidebarStats stats={userStats} />
-          <ModuleProgress cursos={cursos} />
+        <div className="w-full lg:w-80 shrink-0 order-3 lg:order-1 flex flex-col gap-3">
+          <button
+            onClick={() => handleCarregarBancoQuestoes(0, filtrosAtivos)}
+            disabled={carregandoQuestoes}
+            className="bg-cyan-300 dark:bg-cyan-700 text-black dark:text-white border-2 border-black dark:border-slate-700 rounded-full py-2.5 px-4 text-center font-extrabold text-sm shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] dark:shadow-none hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none active:translate-x-1 active:translate-y-1 transition cursor-pointer touch-manipulation"
+          >
+            {carregandoQuestoes ? "CARREGANDO..." : "ABRIR BANCO DE QUESTÕES"}
+          </button>
+
+          <SidebarStats stats={userStats} className="w-full h-full" />
+
+          {erroQuestoes && (
+            <span className="text-xs font-bold text-red-700 dark:text-red-300 bg-red-100 dark:bg-red-950 p-2 rounded border border-black dark:border-slate-700 text-center">
+              {erroQuestoes}
+            </span>
+          )}
         </div>
       </main>
+
+      <footer className="bg-[#F4EFE6] dark:bg-slate-950 py-4 text-center text-xs font-bold text-slate-700 dark:text-slate-400 flex justify-center gap-6 px-4 transition-colors">
+        <a href="about" className="hover:underline">
+          Sobre a Plataforma
+        </a>
+        <a href="terms" className="hover:underline">
+          Termos
+        </a>
+      </footer>
 
       <AlertModal
         isOpen={modalConfig.isOpen}
         type={modalConfig.type}
         message={modalConfig.message}
-        onClose={() => setModalConfig({ ...modalConfig, isOpen: false })}
+        onClose={() => setModalConfig((prev) => ({ ...prev, isOpen: false }))}
       />
     </div>
   );
