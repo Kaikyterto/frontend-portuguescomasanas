@@ -46,7 +46,7 @@ export function PwaInstallPrompt() {
                 Instale o app Português com as Anas
               </p>
               <p className="text-xs text-slate-600">
-                Acesse suas aulas direto da tela inicial, mais rápido e em tela cheia.
+                Baixe o app e tenha acesso de forma rápida e prática.
               </p>
             </div>
           </div>
