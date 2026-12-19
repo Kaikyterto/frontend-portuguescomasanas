@@ -8,7 +8,7 @@ import { assuntoService } from "../service/assunto";
 import {
   buscarRecomendacoesQuestoes,
   buscarQuestaoPorId,
-} from "../service/recomendacoesService";
+} from "../service/questoesRecomendadas";
 import ReactMarkdown from "react-markdown";
 import Navbar from "../components/Navbar";
 import { links } from "../ultils/links";
