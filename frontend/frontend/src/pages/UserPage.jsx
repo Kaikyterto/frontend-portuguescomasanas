@@ -5,10 +5,7 @@ import { criarResposta, listarMinhasRespostas } from "../service/answer";
 import { cursoService } from "../service/curso";
 import { bancaService } from "../service/banca";
 import { assuntoService } from "../service/assunto";
-import {
-  buscarRecomendacoesQuestoes,
-  buscarQuestaoPorId,
-} from "../service/questoesRecomendadas";
+import { buscarRecomendacoesQuestoes } from "../service/questoesRecomendadas";
 import ReactMarkdown from "react-markdown";
 import Navbar from "../components/Navbar";
 import { links } from "../ultils/links";
@@ -109,7 +106,7 @@ export default function UserPage() {
           baseUrl: API_BASE_URL,
           token,
         });
-        setRecomendacoes(data);
+        setRecomendacoes(Array.isArray(data) ? data : []);
       } catch (error) {
         if (error?.status === 401 || error?.code === "UNAUTHORIZED") {
           handleSessaoExpirada();
@@ -137,6 +134,36 @@ export default function UserPage() {
     [handleSessaoExpirada]
   );
 
+  const buscarQuestaoExistente = async (questaoId, token) => {
+    if (typeof questaoService.buscarPorId === "function") {
+      return questaoService.buscarPorId(questaoId, token);
+    }
+    if (typeof questaoService.obterPorId === "function") {
+      return questaoService.obterPorId(questaoId, token);
+    }
+
+    const response = await fetch(`${API_BASE_URL}/api/questoes/${questaoId}`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    });
+
+    if (response.status === 401) {
+      const error = new Error("Sessão expirada. Faça login novamente.");
+      error.code = "UNAUTHORIZED";
+      error.status = 401;
+      throw error;
+    }
+
+    if (!response.ok) {
+      throw new Error("Não foi possível carregar a questão.");
+    }
+
+    return response.json();
+  };
+
   const handleAbrirRecomendacao = async (item) => {
     const token = localStorage.getItem("@PortuguessComAnas:token");
     if (!token) {
@@ -147,10 +174,7 @@ export default function UserPage() {
     setAbrindoRecomendacaoId(item.questaoId);
 
     try {
-      const questao = await buscarQuestaoPorId(item.questaoId, {
-        baseUrl: API_BASE_URL,
-        token,
-      });
+      const questao = await buscarQuestaoExistente(item.questaoId, token);
 
       const questaoNormalizada = {
         ...questao,
@@ -173,7 +197,8 @@ export default function UserPage() {
       setModalConfig({
         isOpen: true,
         type: "error",
-        message: error?.message || "Não foi possível abrir a questão recomendada.",
+        message:
+          error?.message || "Não foi possível abrir a questão recomendada.",
       });
     } finally {
       setAbrindoRecomendacaoId(null);
@@ -542,7 +567,15 @@ export default function UserPage() {
         {/* CONTAINER 1 */}
         <div className="w-full lg:w-80 shrink-0 flex flex-col gap-4 order-1 lg:order-3">
           <div className="min-h-[200px] lg:flex-1 flex order-1 lg:order-1">
-            <DailyQuestions className="w-full h-full" />
+            <DailyQuestions
+              className="w-full h-full"
+              recomendacoes={recomendacoes}
+              carregandoRecomendacoes={carregandoRecomendacoes}
+              erroRecomendacoes={erroRecomendacoes}
+              abrindoRecomendacaoId={abrindoRecomendacaoId}
+              onAbrirRecomendacao={handleAbrirRecomendacao}
+              onRecarregarRecomendacoes={carregarRecomendacoes}
+            />
           </div>
 
           <div className="min-h-[220px] lg:flex-1 flex order-2 lg:order-2">
@@ -1066,76 +1099,6 @@ export default function UserPage() {
           </button>
 
           <SidebarStats stats={userStats} className="w-full h-full" />
-
-          <Card className="bg-white dark:bg-slate-900 border-2 border-black dark:border-slate-800 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] dark:shadow-none rounded-xl !p-3 flex flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-black uppercase text-slate-900 dark:text-slate-100">
-                Recomendadas para você
-              </h3>
-              <span className="bg-[#FFD700] dark:bg-amber-500 text-black text-[10px] font-black px-2 py-0.5 rounded border border-black dark:border-slate-700">
-                {recomendacoes.length}
-              </span>
-            </div>
-
-            {carregandoRecomendacoes ? (
-              <div className="text-xs font-bold text-slate-600 dark:text-slate-400 py-3 text-center animate-pulse">
-                Carregando recomendações...
-              </div>
-            ) : erroRecomendacoes ? (
-              <div className="flex flex-col gap-2 bg-red-50 dark:bg-red-950/60 border border-black dark:border-slate-700 rounded-lg p-2.5">
-                <p className="text-[11px] font-bold text-red-700 dark:text-red-300">
-                  {erroRecomendacoes.mensagem}
-                </p>
-                {erroRecomendacoes.tipo === "RETRYABLE" && (
-                  <button
-                    type="button"
-                    onClick={() => carregarRecomendacoes()}
-                    className="self-start bg-[#00D2DF] dark:bg-cyan-600 text-black dark:text-white border border-black dark:border-slate-700 rounded-md px-2.5 py-1 text-[10px] font-black cursor-pointer"
-                  >
-                    Tentar novamente
-                  </button>
-                )}
-              </div>
-            ) : recomendacoes.length === 0 ? (
-              <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 py-2 text-center">
-                Nenhuma sugestão disponível no momento.
-              </p>
-            ) : (
-              <div className="flex flex-col gap-2 max-h-60 overflow-y-auto pr-1 custom-scrollbar">
-                {recomendacoes.map((item) => {
-                  const estaAbrindo = abrindoRecomendacaoId === item.questaoId;
-                  return (
-                    <button
-                      key={item.questaoId}
-                      type="button"
-                      disabled={estaAbrindo}
-                      onClick={() => handleAbrirRecomendacao(item)}
-                      className="text-left bg-[#F4EFE6] dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border-2 border-black dark:border-slate-700 rounded-lg p-2.5 transition cursor-pointer flex flex-col gap-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-black text-slate-900 dark:text-slate-100 truncate">
-                          {item.assuntoNome || `Assunto #${item.assuntoId}`}
-                        </span>
-                        <span className="text-[10px] font-black text-[#7B5CFA] dark:text-cyan-400 shrink-0">
-                          {estaAbrindo ? "Abrindo..." : "Abrir →"}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {(item.motivosLabels || []).map((label, idx) => (
-                          <span
-                            key={`${item.questaoId}-${idx}`}
-                            className="text-[9px] font-black bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 px-1.5 py-0.5 rounded border border-black dark:border-slate-600"
-                          >
-                            {label}
-                          </span>
-                        ))}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
 
           {erroQuestoes && (
             <span className="text-xs font-bold text-red-700 dark:text-red-300 bg-red-100 dark:bg-red-950 p-2 rounded border border-black dark:border-slate-700 text-center">
