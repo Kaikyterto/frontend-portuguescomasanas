@@ -1,10 +1,14 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { buscarDadosUsuarioLogado, listarMeusCursos } from "../service/user";
 import { criarResposta, listarMinhasRespostas } from "../service/answer";
 import { cursoService } from "../service/curso";
 import { bancaService } from "../service/banca";
 import { assuntoService } from "../service/assunto";
+import {
+  buscarRecomendacoesQuestoes,
+  buscarQuestaoPorId,
+} from "../service/recomendacoesService";
 import ReactMarkdown from "react-markdown";
 import Navbar from "../components/Navbar";
 import { links } from "../ultils/links";
@@ -16,19 +20,25 @@ import Card from "../components/Card";
 import AlertModal from "../components/AlertModal";
 import { questaoService } from "../service/questao";
 
+const API_BASE_URL = import.meta.env.VITE_API_URL || "";
+
 export default function UserPage() {
   const navigate = useNavigate();
   const [usuario, setUsuario] = useState(null);
   const [loading, setLoading] = useState(true);
   const [erroAuth, setErroAuth] = useState("");
 
-  // Estados para lidar com o Banco de Questões e Paginação
   const [questoes, setQuestoes] = useState([]);
   const [carregandoQuestoes, setCarregandoQuestoes] = useState(false);
   const [erroQuestoes, setErroQuestoes] = useState("");
   const [exibirBanco, setExibirBanco] = useState(false);
 
-  // Estados de paginação (Zero-based)
+  const [recomendacoes, setRecomendacoes] = useState([]);
+  const [carregandoRecomendacoes, setCarregandoRecomendacoes] = useState(false);
+  const [erroRecomendacoes, setErroRecomendacoes] = useState(null);
+  const [abrindoRecomendacaoId, setAbrindoRecomendacaoId] = useState(null);
+  const [veioDeRecomendacao, setVeioDeRecomendacao] = useState(false);
+
   const [paginaAtual, setPaginaAtual] = useState(0);
   const [tamanhoPagina] = useState(20);
   const [totalPages, setTotalPages] = useState(0);
@@ -36,12 +46,10 @@ export default function UserPage() {
   const [isFirst, setIsFirst] = useState(true);
   const [isLast, setIsLast] = useState(false);
 
-  // Estados de Filtros de Questões
   const [mostrarFiltros, setMostrarFiltros] = useState(false);
   const [listaAssuntos, setListaAssuntos] = useState([]);
   const [listaBancas, setListaBancas] = useState([]);
 
-  // Filtros digitados nos campos do formulário
   const [filtros, setFiltros] = useState({
     assuntoId: "",
     bancaId: "",
@@ -49,7 +57,6 @@ export default function UserPage() {
     texto: "",
   });
 
-  // Filtros que foram efetivamente aplicados na última busca
   const [filtrosAtivos, setFiltrosAtivos] = useState({
     assuntoId: "",
     bancaId: "",
@@ -57,7 +64,6 @@ export default function UserPage() {
     texto: "",
   });
 
-  // Estados para responder a questão selecionada, medir o tempo e controlar duplo clique
   const [questaoSelecionada, setQuestaoSelecionada] = useState(null);
   const [indiceQuestaoAtual, setIndiceQuestaoAtual] = useState(0);
   const [alternativaSelecionada, setAlternativaSelecionada] = useState("");
@@ -66,17 +72,14 @@ export default function UserPage() {
   const [tempoInicio, setTempoInicio] = useState(null);
   const [resultadoUltimaResposta, setResultadoUltimaResposta] = useState(null);
 
-  // Referência para rolar até o botão/bloco de feedback
   const fimRespostaRef = useRef(null);
 
-  // Estado para controlar o AlertModal
   const [modalConfig, setModalConfig] = useState({
     isOpen: false,
     type: "success",
     message: "",
   });
 
-  // Estado dinâmico para as estatísticas do usuário
   const [userStats, setUserStats] = useState({
     total: 0,
     correct: 0,
@@ -84,10 +87,99 @@ export default function UserPage() {
     evolutionPercentage: 0,
   });
 
-  // Estado para armazenar os cursos vindos da API
   const [cursos, setCursos] = useState([]);
 
-  // Função de Adquirir Curso atualizada para redirecionar para /payment/:id
+  const handleSessaoExpirada = useCallback(() => {
+    localStorage.removeItem("@PortuguessComAnas:token");
+    setErroAuth("Sessão expirada. Redirecionando para a página de login...");
+    setTimeout(() => navigate("/login"), 1500);
+  }, [navigate]);
+
+  const carregarRecomendacoes = useCallback(
+    async (tokenOverride) => {
+      const token =
+        tokenOverride || localStorage.getItem("@PortuguessComAnas:token");
+      if (!token) return;
+
+      setCarregandoRecomendacoes(true);
+      setErroRecomendacoes(null);
+
+      try {
+        const data = await buscarRecomendacoesQuestoes({
+          baseUrl: API_BASE_URL,
+          token,
+        });
+        setRecomendacoes(data);
+      } catch (error) {
+        if (error?.status === 401 || error?.code === "UNAUTHORIZED") {
+          handleSessaoExpirada();
+          return;
+        }
+        if (error?.status === 403 || error?.code === "FORBIDDEN") {
+          setErroRecomendacoes({
+            tipo: "FORBIDDEN",
+            mensagem:
+              error.message ||
+              "Seu perfil ou matrícula não possui acesso às recomendações.",
+          });
+          return;
+        }
+        setErroRecomendacoes({
+          tipo: "RETRYABLE",
+          mensagem:
+            error?.message ||
+            "Não foi possível carregar as recomendações no momento.",
+        });
+      } finally {
+        setCarregandoRecomendacoes(false);
+      }
+    },
+    [handleSessaoExpirada]
+  );
+
+  const handleAbrirRecomendacao = async (item) => {
+    const token = localStorage.getItem("@PortuguessComAnas:token");
+    if (!token) {
+      handleSessaoExpirada();
+      return;
+    }
+
+    setAbrindoRecomendacaoId(item.questaoId);
+
+    try {
+      const questao = await buscarQuestaoPorId(item.questaoId, {
+        baseUrl: API_BASE_URL,
+        token,
+      });
+
+      const questaoNormalizada = {
+        ...questao,
+        tema: questao.tema || item.assuntoNome || "Questão Recomendada",
+      };
+
+      setQuestaoSelecionada(questaoNormalizada);
+      setVeioDeRecomendacao(true);
+      setIndiceQuestaoAtual(0);
+      setAlternativaSelecionada("");
+      setRespostaEnviada(false);
+      setEnviandoResposta(false);
+      setResultadoUltimaResposta(null);
+      setTempoInicio(Date.now());
+    } catch (error) {
+      if (error?.status === 401 || error?.code === "UNAUTHORIZED") {
+        handleSessaoExpirada();
+        return;
+      }
+      setModalConfig({
+        isOpen: true,
+        type: "error",
+        message: error?.message || "Não foi possível abrir a questão recomendada.",
+      });
+    } finally {
+      setAbrindoRecomendacaoId(null);
+    }
+  };
+
   const handleAdquirirCurso = (curso) => {
     const cursoId = curso?.id;
     if (!cursoId) {
@@ -112,7 +204,6 @@ export default function UserPage() {
     }
   }, [respostaEnviada]);
 
-  // Função para buscar e calcular as estatísticas reais do usuário
   const carregarEstatisticasUsuario = async () => {
     try {
       const responseRespostas = await listarMinhasRespostas();
@@ -190,7 +281,10 @@ export default function UserPage() {
         }));
 
         setCursos(cursosComStatus);
-        await carregarEstatisticasUsuario();
+        await Promise.all([
+          carregarEstatisticasUsuario(),
+          carregarRecomendacoes(token),
+        ]);
       } catch (error) {
         console.error("Erro ao carregar dados da página:", error);
         localStorage.removeItem("@PortuguessComAnas:token");
@@ -204,9 +298,8 @@ export default function UserPage() {
     }
 
     verificarAutenticacao();
-  }, [navigate]);
+  }, [navigate, carregarRecomendacoes]);
 
-  // Função central para carregar questões
   const handleCarregarBancoQuestoes = async (
     paginaDesejada = 0,
     filtrosParaAplicar = null
@@ -258,6 +351,7 @@ export default function UserPage() {
 
       setExibirBanco(true);
       setQuestaoSelecionada(null);
+      setVeioDeRecomendacao(false);
       setIndiceQuestaoAtual(0);
       setAlternativaSelecionada("");
       setRespostaEnviada(false);
@@ -353,7 +447,10 @@ export default function UserPage() {
       const respostaServidor = await criarResposta(payload);
       setResultadoUltimaResposta(respostaServidor);
       setRespostaEnviada(true);
-      await carregarEstatisticasUsuario();
+      await Promise.all([
+        carregarEstatisticasUsuario(),
+        carregarRecomendacoes(),
+      ]);
     } catch (error) {
       setModalConfig({
         isOpen: true,
@@ -366,6 +463,21 @@ export default function UserPage() {
   };
 
   const handleProximaQuestao = () => {
+    if (veioDeRecomendacao) {
+      const proximaRecomendacao = recomendacoes[0];
+      if (proximaRecomendacao) {
+        handleAbrirRecomendacao(proximaRecomendacao);
+      } else {
+        setQuestaoSelecionada(null);
+        setVeioDeRecomendacao(false);
+        setAlternativaSelecionada("");
+        setRespostaEnviada(false);
+        setEnviandoResposta(false);
+        setResultadoUltimaResposta(null);
+      }
+      return;
+    }
+
     const proximoIndice = indiceQuestaoAtual + 1;
     if (proximoIndice < questoes.length) {
       setIndiceQuestaoAtual(proximoIndice);
@@ -393,6 +505,7 @@ export default function UserPage() {
 
   const handleVoltarBanco = () => {
     setQuestaoSelecionada(null);
+    setVeioDeRecomendacao(false);
     setIndiceQuestaoAtual(0);
     setAlternativaSelecionada("");
     setRespostaEnviada(false);
@@ -450,9 +563,11 @@ export default function UserPage() {
                 </span>
                 <h2 className="text-slate-900 dark:text-slate-100 text-sm md:text-lg font-black tracking-wide uppercase truncate">
                   {questaoSelecionada
-                    ? `Responder Questão (${indiceQuestaoAtual + 1}/${
-                        questoes.length
-                      })`
+                    ? veioDeRecomendacao
+                      ? "Questão Recomendada"
+                      : `Responder Questão (${indiceQuestaoAtual + 1}/${
+                          questoes.length
+                        })`
                     : exibirBanco
                     ? `Banco de Questões (Pág. ${paginaAtual + 1} de ${
                         totalPages || 1
@@ -474,6 +589,7 @@ export default function UserPage() {
                   <button
                     onClick={() => {
                       setQuestaoSelecionada(null);
+                      setVeioDeRecomendacao(false);
                       setAlternativaSelecionada("");
                       setRespostaEnviada(false);
                       setEnviandoResposta(false);
@@ -481,7 +597,7 @@ export default function UserPage() {
                     }}
                     className="bg-slate-200 dark:bg-slate-800 text-black dark:text-white text-xs font-bold px-2.5 py-1 rounded-md border border-black dark:border-slate-700 shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] dark:shadow-none hover:bg-slate-300 dark:hover:bg-slate-700 cursor-pointer touch-manipulation active:scale-95 transition"
                   >
-                    Voltar à Lista
+                    {veioDeRecomendacao ? "Fechar" : "Voltar à Lista"}
                   </button>
                 ) : exibirBanco ? (
                   <button
@@ -501,7 +617,6 @@ export default function UserPage() {
               </div>
             </div>
 
-            {/* PAINEL DE FILTROS */}
             {exibirBanco && !questaoSelecionada && mostrarFiltros && (
               <form
                 onSubmit={handleAplicarFiltros}
@@ -771,6 +886,7 @@ export default function UserPage() {
                             type="button"
                             onClick={() => {
                               setQuestaoSelecionada(null);
+                              setVeioDeRecomendacao(false);
                               setIndiceQuestaoAtual(0);
                               setAlternativaSelecionada("");
                               setRespostaEnviada(false);
@@ -779,7 +895,7 @@ export default function UserPage() {
                             }}
                             className="flex-1 bg-slate-200 dark:bg-slate-800 text-black dark:text-white border-2 border-black dark:border-slate-700 rounded-xl py-3 font-black shadow-[3px_3px_0_black] dark:shadow-none hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none active:translate-x-1 active:translate-y-1 transition cursor-pointer touch-manipulation text-xs"
                           >
-                            VOLTAR À LISTA
+                            {veioDeRecomendacao ? "FECHAR" : "VOLTAR À LISTA"}
                           </button>
 
                           <button
@@ -787,7 +903,11 @@ export default function UserPage() {
                             onClick={handleProximaQuestao}
                             className="flex-1 bg-[#00D2DF] dark:bg-cyan-600 text-black dark:text-white border-2 border-black dark:border-slate-700 rounded-xl py-3 font-black shadow-[3px_3px_0_black] dark:shadow-none hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none active:translate-x-1 active:translate-y-1 transition cursor-pointer touch-manipulation text-xs"
                           >
-                            {indiceQuestaoAtual + 1 < questoes.length
+                            {veioDeRecomendacao
+                              ? recomendacoes.length > 0
+                                ? "PRÓXIMA RECOMENDADA ➔"
+                                : "CONCLUIR"
+                              : indiceQuestaoAtual + 1 < questoes.length
                               ? "PRÓXIMA QUESTÃO ➔"
                               : "CONCLUIR "}
                           </button>
@@ -802,6 +922,7 @@ export default function UserPage() {
                         key={q.id || index}
                         onClick={() => {
                           setQuestaoSelecionada(q);
+                          setVeioDeRecomendacao(false);
                           setIndiceQuestaoAtual(index);
                           setAlternativaSelecionada("");
                           setRespostaEnviada(false);
@@ -900,7 +1021,6 @@ export default function UserPage() {
                 )}
               </div>
 
-              {/* Rodapé de Paginação do Banco de Questões */}
               {exibirBanco && !questaoSelecionada && totalPages > 1 && (
                 <div className="pt-3 border-t-2 border-black dark:border-slate-800 flex items-center justify-between bg-white dark:bg-slate-900 px-3 py-2 rounded-xl mt-2">
                   <button
@@ -946,6 +1066,76 @@ export default function UserPage() {
           </button>
 
           <SidebarStats stats={userStats} className="w-full h-full" />
+
+          <Card className="bg-white dark:bg-slate-900 border-2 border-black dark:border-slate-800 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] dark:shadow-none rounded-xl !p-3 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-black uppercase text-slate-900 dark:text-slate-100">
+                Recomendadas para você
+              </h3>
+              <span className="bg-[#FFD700] dark:bg-amber-500 text-black text-[10px] font-black px-2 py-0.5 rounded border border-black dark:border-slate-700">
+                {recomendacoes.length}
+              </span>
+            </div>
+
+            {carregandoRecomendacoes ? (
+              <div className="text-xs font-bold text-slate-600 dark:text-slate-400 py-3 text-center animate-pulse">
+                Carregando recomendações...
+              </div>
+            ) : erroRecomendacoes ? (
+              <div className="flex flex-col gap-2 bg-red-50 dark:bg-red-950/60 border border-black dark:border-slate-700 rounded-lg p-2.5">
+                <p className="text-[11px] font-bold text-red-700 dark:text-red-300">
+                  {erroRecomendacoes.mensagem}
+                </p>
+                {erroRecomendacoes.tipo === "RETRYABLE" && (
+                  <button
+                    type="button"
+                    onClick={() => carregarRecomendacoes()}
+                    className="self-start bg-[#00D2DF] dark:bg-cyan-600 text-black dark:text-white border border-black dark:border-slate-700 rounded-md px-2.5 py-1 text-[10px] font-black cursor-pointer"
+                  >
+                    Tentar novamente
+                  </button>
+                )}
+              </div>
+            ) : recomendacoes.length === 0 ? (
+              <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 py-2 text-center">
+                Nenhuma sugestão disponível no momento.
+              </p>
+            ) : (
+              <div className="flex flex-col gap-2 max-h-60 overflow-y-auto pr-1 custom-scrollbar">
+                {recomendacoes.map((item) => {
+                  const estaAbrindo = abrindoRecomendacaoId === item.questaoId;
+                  return (
+                    <button
+                      key={item.questaoId}
+                      type="button"
+                      disabled={estaAbrindo}
+                      onClick={() => handleAbrirRecomendacao(item)}
+                      className="text-left bg-[#F4EFE6] dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border-2 border-black dark:border-slate-700 rounded-lg p-2.5 transition cursor-pointer flex flex-col gap-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black text-slate-900 dark:text-slate-100 truncate">
+                          {item.assuntoNome || `Assunto #${item.assuntoId}`}
+                        </span>
+                        <span className="text-[10px] font-black text-[#7B5CFA] dark:text-cyan-400 shrink-0">
+                          {estaAbrindo ? "Abrindo..." : "Abrir →"}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {(item.motivosLabels || []).map((label, idx) => (
+                          <span
+                            key={`${item.questaoId}-${idx}`}
+                            className="text-[9px] font-black bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 px-1.5 py-0.5 rounded border border-black dark:border-slate-600"
+                          >
+                            {label}
+                          </span>
+                        ))}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
 
           {erroQuestoes && (
             <span className="text-xs font-bold text-red-700 dark:text-red-300 bg-red-100 dark:bg-red-950 p-2 rounded border border-black dark:border-slate-700 text-center">
