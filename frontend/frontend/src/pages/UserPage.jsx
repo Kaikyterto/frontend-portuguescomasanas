@@ -16,6 +16,7 @@ import SidebarStats from "../components/SidebarStats";
 import ModuleProgress from "../components/ModuleProgress";
 import EvolutionChart from "../components/EvolutionChart";
 import DailyQuestions from "../components/DailyQuestions";
+import RecomendacaoModal from "../components/RecomendacaoModal";
 import Card from "../components/Card";
 import AlertModal from "../components/AlertModal";
 import { questaoService } from "../service/questao";
@@ -35,7 +36,20 @@ export default function UserPage() {
   const [carregandoRecomendacoes, setCarregandoRecomendacoes] = useState(false);
   const [erroRecomendacoes, setErroRecomendacoes] = useState(null);
   const [abrindoRecomendacaoId, setAbrindoRecomendacaoId] = useState(null);
-  const [veioDeRecomendacao, setVeioDeRecomendacao] = useState(false);
+
+  // Estado isolado para o popup de questão recomendada
+  const [modalRecomendacaoAberto, setModalRecomendacaoAberto] = useState(false);
+  const [recomendacaoAtiva, setRecomendacaoAtiva] = useState(null);
+  const [questaoRecomendada, setQuestaoRecomendada] = useState(null);
+  const [carregandoQuestaoRecomendada, setCarregandoQuestaoRecomendada] =
+    useState(false);
+  const [alternativaRecomendada, setAlternativaRecomendada] = useState("");
+  const [respostaRecomendadaEnviada, setRespostaRecomendadaEnviada] =
+    useState(false);
+  const [enviandoRespostaRecomendada, setEnviandoRespostaRecomendada] =
+    useState(false);
+  const [resultadoRecomendada, setResultadoRecomendada] = useState(null);
+  const [tempoInicioRecomendada, setTempoInicioRecomendada] = useState(null);
 
   const [paginaAtual, setPaginaAtual] = useState(0);
   const [tamanhoPagina] = useState(20);
@@ -88,6 +102,18 @@ export default function UserPage() {
   });
 
   const [cursos, setCursos] = useState([]);
+
+  const getAltIdentifier = (alt, index) => {
+    if (
+      alt &&
+      alt.id !== undefined &&
+      alt.id !== null &&
+      String(alt.id).trim() !== ""
+    ) {
+      return String(alt.id);
+    }
+    return String(index);
+  };
 
   const handleSessaoExpirada = useCallback(() => {
     localStorage.removeItem("@PortuguessComAnas:token");
@@ -157,6 +183,19 @@ export default function UserPage() {
     };
   }, []);
 
+  const fecharModalRecomendacao = useCallback(() => {
+    abrirRecomendacaoAbortRef.current?.abort();
+    setModalRecomendacaoAberto(false);
+    setRecomendacaoAtiva(null);
+    setQuestaoRecomendada(null);
+    setCarregandoQuestaoRecomendada(false);
+    setAlternativaRecomendada("");
+    setRespostaRecomendadaEnviada(false);
+    setEnviandoRespostaRecomendada(false);
+    setResultadoRecomendada(null);
+    setTempoInicioRecomendada(null);
+  }, []);
+
   const handleAbrirRecomendacao = async (item) => {
     const token = localStorage.getItem("@PortuguessComAnas:token");
     if (!token) {
@@ -170,6 +209,14 @@ export default function UserPage() {
     const controller = new AbortController();
     abrirRecomendacaoAbortRef.current = controller;
 
+    setRecomendacaoAtiva(item);
+    setQuestaoRecomendada(null);
+    setAlternativaRecomendada("");
+    setRespostaRecomendadaEnviada(false);
+    setEnviandoRespostaRecomendada(false);
+    setResultadoRecomendada(null);
+    setCarregandoQuestaoRecomendada(true);
+    setModalRecomendacaoAberto(true);
     setAbrindoRecomendacaoId(item.questaoId);
 
     try {
@@ -178,21 +225,14 @@ export default function UserPage() {
       });
       if (controller.signal.aborted) return;
 
-      const questaoNormalizada = {
+      setQuestaoRecomendada({
         ...questao,
         tema: questao.tema || item.assuntoNome || "Questão Recomendada",
-      };
-
-      setQuestaoSelecionada(questaoNormalizada);
-      setVeioDeRecomendacao(true);
-      setIndiceQuestaoAtual(0);
-      setAlternativaSelecionada("");
-      setRespostaEnviada(false);
-      setEnviandoResposta(false);
-      setResultadoUltimaResposta(null);
-      setTempoInicio(Date.now());
+      });
+      setTempoInicioRecomendada(Date.now());
     } catch (error) {
       if (error?.name === "AbortError" || controller.signal.aborted) return;
+      fecharModalRecomendacao();
 
       if (error?.status === 401 || error?.code === "UNAUTHORIZED") {
         handleSessaoExpirada();
@@ -217,7 +257,73 @@ export default function UserPage() {
     } finally {
       if (abrirRecomendacaoAbortRef.current === controller) {
         setAbrindoRecomendacaoId(null);
+        setCarregandoQuestaoRecomendada(false);
       }
+    }
+  };
+
+  const handleResponderRecomendacao = async (e) => {
+    e.preventDefault();
+    if (
+      !questaoRecomendada ||
+      !alternativaRecomendada ||
+      enviandoRespostaRecomendada ||
+      respostaRecomendadaEnviada
+    ) {
+      return;
+    }
+
+    setEnviandoRespostaRecomendada(true);
+
+    const altObj = questaoRecomendada.alternativas?.find((alt, index) => {
+      const altId = getAltIdentifier(alt, index);
+      return String(altId) === String(alternativaRecomendada);
+    });
+
+    const altFinal =
+      altObj ||
+      questaoRecomendada.alternativas?.[Number(alternativaRecomendada)];
+
+    const altIdParaEnviar =
+      altFinal?.id !== undefined && altFinal?.id !== null
+        ? Number(altFinal.id)
+        : Number(alternativaRecomendada);
+
+    const tempoGastoSegundos = tempoInicioRecomendada
+      ? Math.floor((Date.now() - tempoInicioRecomendada) / 1000)
+      : 0;
+
+    try {
+      const respostaServidor = await criarResposta({
+        questaoId: Number(questaoRecomendada.id),
+        alternativaId: altIdParaEnviar,
+        tempoGasto: Number(tempoGastoSegundos),
+      });
+
+      setResultadoRecomendada(respostaServidor);
+      setRespostaRecomendadaEnviada(true);
+
+      setRecomendacoes((prev) =>
+        prev.filter((rec) => rec.questaoId !== questaoRecomendada.id)
+      );
+
+      await Promise.all([
+        carregarEstatisticasUsuario(),
+        carregarRecomendacoes(),
+      ]);
+    } catch (error) {
+      if (error?.status === 401) {
+        fecharModalRecomendacao();
+        handleSessaoExpirada();
+        return;
+      }
+      setModalConfig({
+        isOpen: true,
+        type: "error",
+        message: "Erro ao salvar sua resposta: " + (error.message || error),
+      });
+    } finally {
+      setEnviandoRespostaRecomendada(false);
     }
   };
 
@@ -392,7 +498,6 @@ export default function UserPage() {
 
       setExibirBanco(true);
       setQuestaoSelecionada(null);
-      setVeioDeRecomendacao(false);
       setIndiceQuestaoAtual(0);
       setAlternativaSelecionada("");
       setRespostaEnviada(false);
@@ -429,18 +534,6 @@ export default function UserPage() {
     setFiltros(filtrosLimpos);
     setFiltrosAtivos(filtrosLimpos);
     handleCarregarBancoQuestoes(0, filtrosLimpos);
-  };
-
-  const getAltIdentifier = (alt, index) => {
-    if (
-      alt &&
-      alt.id !== undefined &&
-      alt.id !== null &&
-      String(alt.id).trim() !== ""
-    ) {
-      return String(alt.id);
-    }
-    return String(index);
   };
 
   const handleResponderQuestao = async (e) => {
@@ -489,7 +582,6 @@ export default function UserPage() {
       setResultadoUltimaResposta(respostaServidor);
       setRespostaEnviada(true);
 
-      // Remove otimisticamente a questão respondida das recomendações e reconsulta o backend
       setRecomendacoes((prev) =>
         prev.filter((rec) => rec.questaoId !== questaoSelecionada?.id)
       );
@@ -514,21 +606,6 @@ export default function UserPage() {
   };
 
   const handleProximaQuestao = () => {
-    if (veioDeRecomendacao) {
-      const proximaRecomendacao = recomendacoes[0];
-      if (proximaRecomendacao) {
-        handleAbrirRecomendacao(proximaRecomendacao);
-      } else {
-        setQuestaoSelecionada(null);
-        setVeioDeRecomendacao(false);
-        setAlternativaSelecionada("");
-        setRespostaEnviada(false);
-        setEnviandoResposta(false);
-        setResultadoUltimaResposta(null);
-      }
-      return;
-    }
-
     const proximoIndice = indiceQuestaoAtual + 1;
     if (proximoIndice < questoes.length) {
       setIndiceQuestaoAtual(proximoIndice);
@@ -556,7 +633,6 @@ export default function UserPage() {
 
   const handleVoltarBanco = () => {
     setQuestaoSelecionada(null);
-    setVeioDeRecomendacao(false);
     setIndiceQuestaoAtual(0);
     setAlternativaSelecionada("");
     setRespostaEnviada(false);
@@ -622,11 +698,9 @@ export default function UserPage() {
                 </span>
                 <h2 className="text-slate-900 dark:text-slate-100 text-sm md:text-lg font-black tracking-wide uppercase truncate">
                   {questaoSelecionada
-                    ? veioDeRecomendacao
-                      ? "Questão Recomendada"
-                      : `Responder Questão (${indiceQuestaoAtual + 1}/${
-                          questoes.length
-                        })`
+                    ? `Responder Questão (${indiceQuestaoAtual + 1}/${
+                        questoes.length
+                      })`
                     : exibirBanco
                     ? `Banco de Questões (Pág. ${paginaAtual + 1} de ${
                         totalPages || 1
@@ -648,7 +722,6 @@ export default function UserPage() {
                   <button
                     onClick={() => {
                       setQuestaoSelecionada(null);
-                      setVeioDeRecomendacao(false);
                       setAlternativaSelecionada("");
                       setRespostaEnviada(false);
                       setEnviandoResposta(false);
@@ -656,7 +729,7 @@ export default function UserPage() {
                     }}
                     className="bg-slate-200 dark:bg-slate-800 text-black dark:text-white text-xs font-bold px-2.5 py-1 rounded-md border border-black dark:border-slate-700 shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] dark:shadow-none hover:bg-slate-300 dark:hover:bg-slate-700 cursor-pointer touch-manipulation active:scale-95 transition"
                   >
-                    {veioDeRecomendacao ? "Fechar" : "Voltar à Lista"}
+                    Voltar à Lista
                   </button>
                 ) : exibirBanco ? (
                   <button
@@ -945,7 +1018,6 @@ export default function UserPage() {
                             type="button"
                             onClick={() => {
                               setQuestaoSelecionada(null);
-                              setVeioDeRecomendacao(false);
                               setIndiceQuestaoAtual(0);
                               setAlternativaSelecionada("");
                               setRespostaEnviada(false);
@@ -954,7 +1026,7 @@ export default function UserPage() {
                             }}
                             className="flex-1 bg-slate-200 dark:bg-slate-800 text-black dark:text-white border-2 border-black dark:border-slate-700 rounded-xl py-3 font-black shadow-[3px_3px_0_black] dark:shadow-none hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none active:translate-x-1 active:translate-y-1 transition cursor-pointer touch-manipulation text-xs"
                           >
-                            {veioDeRecomendacao ? "FECHAR" : "VOLTAR À LISTA"}
+                            VOLTAR À LISTA
                           </button>
 
                           <button
@@ -962,11 +1034,7 @@ export default function UserPage() {
                             onClick={handleProximaQuestao}
                             className="flex-1 bg-[#00D2DF] dark:bg-cyan-600 text-black dark:text-white border-2 border-black dark:border-slate-700 rounded-xl py-3 font-black shadow-[3px_3px_0_black] dark:shadow-none hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none active:translate-x-1 active:translate-y-1 transition cursor-pointer touch-manipulation text-xs"
                           >
-                            {veioDeRecomendacao
-                              ? recomendacoes.length > 0
-                                ? "PRÓXIMA RECOMENDADA ➔"
-                                : "CONCLUIR"
-                              : indiceQuestaoAtual + 1 < questoes.length
+                            {indiceQuestaoAtual + 1 < questoes.length
                               ? "PRÓXIMA QUESTÃO ➔"
                               : "CONCLUIR "}
                           </button>
@@ -981,7 +1049,6 @@ export default function UserPage() {
                         key={q.id || index}
                         onClick={() => {
                           setQuestaoSelecionada(q);
-                          setVeioDeRecomendacao(false);
                           setIndiceQuestaoAtual(index);
                           setAlternativaSelecionada("");
                           setRespostaEnviada(false);
@@ -1142,6 +1209,23 @@ export default function UserPage() {
           Termos
         </a>
       </footer>
+
+      <RecomendacaoModal
+        isOpen={modalRecomendacaoAberto}
+        recomendacao={recomendacaoAtiva}
+        questao={questaoRecomendada}
+        carregandoQuestao={carregandoQuestaoRecomendada}
+        alternativaSelecionada={alternativaRecomendada}
+        onSelecionarAlternativa={setAlternativaRecomendada}
+        onResponder={handleResponderRecomendacao}
+        enviandoResposta={enviandoRespostaRecomendada}
+        respostaEnviada={respostaRecomendadaEnviada}
+        resultadoUltimaResposta={resultadoRecomendada}
+        temProximaRecomendacao={recomendacoes.length > 0}
+        onProximaRecomendacao={() => handleAbrirRecomendacao(recomendacoes[0])}
+        onFechar={fecharModalRecomendacao}
+        getAltIdentifier={getAltIdentifier}
+      />
 
       <AlertModal
         isOpen={modalConfig.isOpen}
