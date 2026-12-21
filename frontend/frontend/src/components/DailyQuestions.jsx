@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import Card from "./Card";
 
 export default function DailyQuestions({
@@ -10,6 +11,23 @@ export default function DailyQuestions({
   onRecarregarRecomendacoes,
 }) {
   const primeiraRecomendacao = recomendacoes[0] || null;
+  const estaAbrindo =
+    primeiraRecomendacao &&
+    abrindoRecomendacaoId === primeiraRecomendacao.questaoId;
+
+  const resumoPorAssunto = useMemo(() => {
+    const mapa = new Map();
+
+    for (const item of recomendacoes) {
+      const chave = item.assuntoNome || `Assunto #${item.assuntoId || "Geral"}`;
+      mapa.set(chave, (mapa.get(chave) || 0) + 1);
+    }
+
+    return Array.from(mapa.entries()).map(([assunto, quantidade]) => ({
+      assunto,
+      quantidade,
+    }));
+  }, [recomendacoes]);
 
   return (
     <Card
@@ -48,66 +66,39 @@ export default function DailyQuestions({
               </button>
             )}
           </div>
-        ) : recomendacoes.length === 0 ? (
+        ) : resumoPorAssunto.length === 0 ? (
           <div className="flex-1 flex items-center justify-center py-4 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
             Nenhuma sugestão disponível no momento.
           </div>
         ) : (
-          <div className="flex flex-col gap-2 overflow-y-auto pr-1 custom-scrollbar mb-3 max-h-48">
-            {recomendacoes.map((item) => {
-              const estaAbrindo = abrindoRecomendacaoId === item.questaoId;
-              const motivos = item.motivosLabels || item.motivos || [];
-
-              return (
-                <button
-                  key={item.questaoId}
-                  type="button"
-                  disabled={estaAbrindo}
-                  onClick={() => onAbrirRecomendacao?.(item)}
-                  className="text-left bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border-2 border-black dark:border-slate-700 rounded-lg p-2.5 transition cursor-pointer flex flex-col gap-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black text-slate-900 dark:text-slate-100 truncate">
-                      {item.assuntoNome || `Assunto #${item.assuntoId}`}
-                    </span>
-                    <span className="text-[10px] font-black text-[#7B5CFA] dark:text-cyan-400 shrink-0">
-                      {estaAbrindo ? "Abrindo..." : "Abrir →"}
-                    </span>
-                  </div>
-                  {motivos.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {motivos.map((label, idx) => (
-                        <span
-                          key={`${item.questaoId}-${idx}`}
-                          className="text-[9px] font-black bg-[#F4EFE6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 px-1.5 py-0.5 rounded border border-black dark:border-slate-600"
-                        >
-                          {label}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+          <ul className="text-xs font-bold space-y-1.5 text-slate-800 dark:text-slate-200 list-disc list-inside overflow-y-auto pr-1 custom-scrollbar mt-auto mb-4 max-h-48">
+            {resumoPorAssunto.map(({ assunto, quantidade }) => (
+              <li key={assunto}>
+                {assunto}: {quantidade}{" "}
+                {quantidade === 1 ? "questão" : "questões"}
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
       <button
         type="button"
-        disabled={!primeiraRecomendacao || carregandoRecomendacoes}
+        disabled={
+          !primeiraRecomendacao || carregandoRecomendacoes || estaAbrindo
+        }
         onClick={() => {
           if (primeiraRecomendacao) {
             onAbrirRecomendacao?.(primeiraRecomendacao);
           }
         }}
         className={`w-full border-2 border-black dark:border-slate-700 rounded-xl py-2.5 px-4 font-bold text-xs flex items-center justify-center gap-1 shrink-0 transition ${
-          !primeiraRecomendacao || carregandoRecomendacoes
+          !primeiraRecomendacao || carregandoRecomendacoes || estaAbrindo
             ? "bg-cyan-300/60 dark:bg-cyan-900/50 text-slate-600 dark:text-slate-400 cursor-not-allowed opacity-60"
             : "bg-cyan-300 dark:bg-cyan-600 text-black dark:text-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] dark:shadow-none hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none cursor-pointer"
         }`}
       >
-        VER QUESTÕES ➔
+        {estaAbrindo ? "ABRINDO..." : "RESPONDER QUESTÕES ➔"}
       </button>
     </Card>
   );
