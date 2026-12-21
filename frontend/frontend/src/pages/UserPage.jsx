@@ -5,7 +5,10 @@ import { criarResposta, listarMinhasRespostas } from "../service/answer";
 import { cursoService } from "../service/curso";
 import { bancaService } from "../service/banca";
 import { assuntoService } from "../service/assunto";
-import { buscarRecomendacoesQuestoes } from "../service/questoesRecomendadas";
+import {
+  listarRecomendacoes,
+  buscarQuestaoPorId,
+} from "../service/questoesRecomendadas";
 import ReactMarkdown from "react-markdown";
 import Navbar from "../components/Navbar";
 import { links } from "../ultils/links";
@@ -16,8 +19,6 @@ import DailyQuestions from "../components/DailyQuestions";
 import Card from "../components/Card";
 import AlertModal from "../components/AlertModal";
 import { questaoService } from "../service/questao";
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 export default function UserPage() {
   const navigate = useNavigate();
@@ -70,6 +71,8 @@ export default function UserPage() {
   const [resultadoUltimaResposta, setResultadoUltimaResposta] = useState(null);
 
   const fimRespostaRef = useRef(null);
+  const recomendacoesAbortRef = useRef(null);
+  const abrirRecomendacaoAbortRef = useRef(null);
 
   const [modalConfig, setModalConfig] = useState({
     isOpen: false,
@@ -95,19 +98,30 @@ export default function UserPage() {
   const carregarRecomendacoes = useCallback(
     async (tokenOverride) => {
       const token =
-        tokenOverride || localStorage.getItem("@PortuguessComAnas:token");
+        typeof tokenOverride === "string" && tokenOverride
+          ? tokenOverride
+          : localStorage.getItem("@PortuguessComAnas:token");
+
       if (!token) return;
+
+      if (recomendacoesAbortRef.current) {
+        recomendacoesAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      recomendacoesAbortRef.current = controller;
 
       setCarregandoRecomendacoes(true);
       setErroRecomendacoes(null);
 
       try {
-        const data = await buscarRecomendacoesQuestoes({
-          baseUrl: API_BASE_URL,
-          token,
+        const data = await listarRecomendacoes(token, {
+          signal: controller.signal,
         });
+        if (controller.signal.aborted) return;
         setRecomendacoes(Array.isArray(data) ? data : []);
       } catch (error) {
+        if (error?.name === "AbortError" || controller.signal.aborted) return;
+
         if (error?.status === 401 || error?.code === "UNAUTHORIZED") {
           handleSessaoExpirada();
           return;
@@ -128,41 +142,20 @@ export default function UserPage() {
             "Não foi possível carregar as recomendações no momento.",
         });
       } finally {
-        setCarregandoRecomendacoes(false);
+        if (recomendacoesAbortRef.current === controller) {
+          setCarregandoRecomendacoes(false);
+        }
       }
     },
     [handleSessaoExpirada]
   );
 
-  const buscarQuestaoExistente = async (questaoId, token) => {
-    if (typeof questaoService.buscarPorId === "function") {
-      return questaoService.buscarPorId(questaoId, token);
-    }
-    if (typeof questaoService.obterPorId === "function") {
-      return questaoService.obterPorId(questaoId, token);
-    }
-
-    const response = await fetch(`${API_BASE_URL}/api/questoes/${questaoId}`, {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/json",
-      },
-    });
-
-    if (response.status === 401) {
-      const error = new Error("Sessão expirada. Faça login novamente.");
-      error.code = "UNAUTHORIZED";
-      error.status = 401;
-      throw error;
-    }
-
-    if (!response.ok) {
-      throw new Error("Não foi possível carregar a questão.");
-    }
-
-    return response.json();
-  };
+  useEffect(() => {
+    return () => {
+      recomendacoesAbortRef.current?.abort();
+      abrirRecomendacaoAbortRef.current?.abort();
+    };
+  }, []);
 
   const handleAbrirRecomendacao = async (item) => {
     const token = localStorage.getItem("@PortuguessComAnas:token");
@@ -171,10 +164,19 @@ export default function UserPage() {
       return;
     }
 
+    if (abrirRecomendacaoAbortRef.current) {
+      abrirRecomendacaoAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abrirRecomendacaoAbortRef.current = controller;
+
     setAbrindoRecomendacaoId(item.questaoId);
 
     try {
-      const questao = await buscarQuestaoExistente(item.questaoId, token);
+      const questao = await buscarQuestaoPorId(item.questaoId, token, {
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
 
       const questaoNormalizada = {
         ...questao,
@@ -190,8 +192,20 @@ export default function UserPage() {
       setResultadoUltimaResposta(null);
       setTempoInicio(Date.now());
     } catch (error) {
+      if (error?.name === "AbortError" || controller.signal.aborted) return;
+
       if (error?.status === 401 || error?.code === "UNAUTHORIZED") {
         handleSessaoExpirada();
+        return;
+      }
+      if (error?.status === 403 || error?.code === "FORBIDDEN") {
+        setModalConfig({
+          isOpen: true,
+          type: "error",
+          message:
+            error?.message ||
+            "Seu perfil ou matrícula não possui acesso a esta questão.",
+        });
         return;
       }
       setModalConfig({
@@ -201,7 +215,9 @@ export default function UserPage() {
           error?.message || "Não foi possível abrir a questão recomendada.",
       });
     } finally {
-      setAbrindoRecomendacaoId(null);
+      if (abrirRecomendacaoAbortRef.current === controller) {
+        setAbrindoRecomendacaoId(null);
+      }
     }
   };
 
@@ -472,11 +488,21 @@ export default function UserPage() {
       const respostaServidor = await criarResposta(payload);
       setResultadoUltimaResposta(respostaServidor);
       setRespostaEnviada(true);
+
+      // Remove otimisticamente a questão respondida das recomendações e reconsulta o backend
+      setRecomendacoes((prev) =>
+        prev.filter((rec) => rec.questaoId !== questaoSelecionada?.id)
+      );
+
       await Promise.all([
         carregarEstatisticasUsuario(),
         carregarRecomendacoes(),
       ]);
     } catch (error) {
+      if (error?.status === 401) {
+        handleSessaoExpirada();
+        return;
+      }
       setModalConfig({
         isOpen: true,
         type: "error",
@@ -574,7 +600,7 @@ export default function UserPage() {
               erroRecomendacoes={erroRecomendacoes}
               abrindoRecomendacaoId={abrindoRecomendacaoId}
               onAbrirRecomendacao={handleAbrirRecomendacao}
-              onRecarregarRecomendacoes={carregarRecomendacoes}
+              onRecarregarRecomendacoes={() => carregarRecomendacoes()}
             />
           </div>
 
